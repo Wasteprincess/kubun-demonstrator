@@ -1,0 +1,12 @@
+{
+  "name": "kubun-demonstrator",
+  "private": true,
+  "description": "Kubun Demonstrator: index.html ist die Seite, core/ und schemas/ sind die Quellen, tools/build.mjs bettet sie ein.",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "js-yaml": "^4.1.0"
+  }
+}

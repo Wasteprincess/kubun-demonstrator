@@ -2,18 +2,39 @@
 
 Kubun (区分) ist ein Werkzeug zum Stöbern in Datenbanken: Ein Film steht in der Mitte, ähnliche Filme liegen um ihn herum. Nähe ist Ähnlichkeit.
 
-**Ausprobieren:** die GitHub-Pages-Adresse dieses Repos öffnen (Settings › Pages).
+**Ausprobieren:** https://wasteprincess.github.io/kubun-demonstrator/
 
 ## So funktioniert es
 
 - Film antippen: Details in der Seitenleiste. Doppelklick oder Zielscheiben-Button: Film wird zur Mitte.
 - In der Seitenleiste einen Wert antippen, dann gewichten (≈ = ✓, zieht ähnliche Filme heran) oder filtern (< > ≠ ✕, schließt aus).
+- Gewichte wirken abgestuft: Ein Film von 1996 erfüllt „Jahr ≈ 1995“ fast ganz, einer von 2005 nur zu 37 %. Die Sterne am Gewicht (antippen) setzen die Stärke 1 bis 3.
 - Lupe: Suche nach Titel, Regie oder Besetzung. Herz: Favoriten. Zahnrad: Farbthema, Gewichtungsmodell, Anzahl der Filme.
+
+## Ähnlichkeit (kubun-core v2)
+
+Grundlage ist das Konzept „Kubun Ähnlichkeitsalgorithmus Konzept v1“ (Dezember 2026), Schritte 1 bis 3:
+
+- **Schemadatei je Kubun** (`schemas/filme.yaml`, Aufbau wie in kubun-kosmos): Typen, Schwellen τ, Facettengruppen mit Gewichten, Tversky-Parameter. Die Startgewichte sind vorläufig.
+- **Gower-Mittel** über die Facetten, die bei beiden Filmen belegt sind. Fehlende Werte fallen heraus, statt als 0,5 geschätzt zu werden; die Abdeckung zeigt „wenig Daten“ an.
+- **Zahlen über τ** statt Min-Max: zehn Jahre Abstand ergeben bei τ = 10 die Distanz 0,63.
+- **Listen gerichtet** (Tversky): Wer „Drama“ sucht, ist mit „Drama und Krimi“ gut bedient (0,71), umgekehrt weniger (0,38). Seltene gemeinsame Werte zählen mehr (Regie vor Drama).
+- **Karte symmetrisch**: Mittel beider Richtungen.
+- **Magnete abgestuft**: Rang = Distanz + 0,5 · Σ Stärke · (1 − Erfüllung) / Anzahl.
+
+## Entwickeln
+
+```
+npm install      # einmal (js-yaml)
+npm run build    # bettet core/kubun-core.js und schemas/filme.yaml in index.html ein
+npm test         # Node-Tests (Rechenbeispiele aus dem Konzept, Schema, index.html aktuell)
+```
+
+`index.html` bleibt eine einzige Datei ohne Server und ohne Tracking. Kern und Schema dort nicht direkt bearbeiten, sondern in `core/` und `schemas/` und danach `npm run build`.
 
 ## Hinweise
 
 - Testdaten: 336 Filme, aus dem Gedächtnis zusammengestellt und nicht geprüft. Noch ohne Filmbilder.
-- Ähnlichkeitsberechnung nach R. Martin, Masterarbeit KIT 2019; Design: Greta Hoffmann.
-- Alles steckt in der einen Datei `index.html`, ohne Server und ohne Tracking.
+- Ähnlichkeitsberechnung ursprünglich nach R. Martin, Masterarbeit KIT 2019; v2 nach Gower (1971) und Tversky (1977). Design: Greta Hoffmann.
 
 © Greta Hoffmann. Alle Rechte vorbehalten.
