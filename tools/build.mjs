@@ -1,6 +1,7 @@
-// Bettet core/kubun-core.js, schemas/filme.yaml und schemas/meta/*.yaml in index.html ein.
-// Aufruf: npm run build        schreibt index.html neu
-//         node tools/build.mjs --check   meldet nur, ob index.html aktuell ist (für die Tests)
+// Bettet core/kubun-core.js, schemas/filme.yaml und schemas/meta/*.yaml in index.html ein,
+// dazu in die Vorschau v3/index.html auch core/kubun-world.js (Welt, Physik, Konzept 14).
+// Aufruf: npm run build        schreibt index.html und v3/index.html neu
+//         node tools/build.mjs --check   meldet nur, ob beide aktuell sind (für die Tests)
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -27,6 +28,9 @@ const SCHEMA_BEGIN = '/* @schema begin: generiert aus schemas/filme.yaml, hier n
 const SCHEMA_END = '/* @schema end */';
 const META_BEGIN = '/* @meta begin: generiert aus schemas/meta/*.yaml, hier nicht bearbeiten */';
 const META_END = '/* @meta end */';
+const WORLD_BEGIN = '/* @kubun-world begin: generiert aus core/kubun-world.js, hier nicht bearbeiten */';
+const WORLD_END = '/* @kubun-world end */';
+export const PAGES = ['index.html', 'v3/index.html'];
 
 export function render(html) {
   const core = read('core/kubun-core.js').trim();
@@ -59,15 +63,21 @@ export function render(html) {
     if (!html.includes(anchor)) throw new Error('Anker für Meta-Block nicht gefunden');
     html = html.replace(anchor, () => metaBlock + '\n' + anchor);
   }
+  // Welt-Modul nur dort, wo die Seite es anfordert (Platzhalter oder bestehender Block)
+  const worldBlock = `<script>${WORLD_BEGIN}\n${read('core/kubun-world.js').trim()}\n${WORLD_END}</script>`;
+  if (html.includes(WORLD_BEGIN)) html = html.replace(new RegExp('<script>' + esc(WORLD_BEGIN) + '[\\s\\S]*?' + esc(WORLD_END) + '</script>'), () => worldBlock);
+  else if (html.includes('<!-- @kubun-world -->')) html = html.replace('<!-- @kubun-world -->', () => worldBlock);
   return html;
 }
 function esc(s) { return s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'); }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const html = read('index.html');
-  const out = render(html);
-  if (process.argv.includes('--check')) {
-    if (out !== html) { console.error('index.html ist nicht aktuell: npm run build'); process.exit(1); }
-    console.log('index.html ist aktuell');
-  } else { writeFileSync(join(ROOT, 'index.html'), out); console.log(out === html ? 'unverändert' : 'index.html aktualisiert'); }
+  let stale = false;
+  for (const page of PAGES) {
+    const html = read(page);
+    const out = render(html);
+    if (process.argv.includes('--check')) { if (out !== html) { console.error(page + ' ist nicht aktuell: npm run build'); stale = true; } else console.log(page + ' ist aktuell'); }
+    else { writeFileSync(join(ROOT, page), out); console.log(page + (out === html ? ' unverändert' : ' aktualisiert')); }
+  }
+  if (stale) process.exit(1);
 }

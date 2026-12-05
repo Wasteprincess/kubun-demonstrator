@@ -31,11 +31,28 @@ Grundlage ist das Konzept „Kubun Ähnlichkeitsalgorithmus Konzept v1“ (Dezem
 
 Der Kern `core/kubun-core.js` ist dieselbe Datei wie im Repo kubun-kosmos.
 
+## Vorschau v3: Welt, Sichtbarkeit und Seeking
+
+**Vorschau:** https://wasteprincess.github.io/kubun-demonstrator/v3/ (die Seite oben bleibt zum Vergleich live)
+
+Konzept Abschnitt 14, Schritte 7 bis 10 (05.12.2026):
+
+- **Welt mit Physik** (`core/kubun-world.js`): Lage aus der Ähnlichkeit (Nachbarschafts-Einbettung, Start aus der klassischen MDS), Federn halten jeden Knoten an seinem Platz, gleich große Knoten stoßen sich als Rechtecke ab, bis Ruhe einkehrt; am Ende setzt eine Legalisierung vom Zentrum aus jeden Knoten an die nächste freie Stelle. Im Gleichgewicht überlappt nichts.
+- **Gleich große, beschriftete Knoten**, nur das Zentrum ist hervorgehoben. Was man sieht, hängt nur vom Ort ab. Beim Standardzoom sind am Handy etwa Zentrum plus drei bis vier Einträge im Bild; beim Herauszoomen schrumpft alles gleichmäßig, ab einer Stufe verschwinden alle Namen zugleich.
+- **Die Welt ordnet sich um das Zentrum**: Federn vom Zentrum zu seinen zwölf ähnlichsten Einträgen, Ruhelänge in der Reihenfolge der Ähnlichkeit; Fremde weichen aus der Nachbarschaft. Das Zentrum bleibt stehen, bis ein neues gesetzt wird.
+- **Gewichte formen die Geometrie**: Jedes Gewicht wird eine eigene Facette „Gewicht: X“ (Erfüllungsgrad, das Zentrum ist Wunschpunkt) und hebt seine Facette und seine Facettengruppe. Arrival plus Fantasy ★/★★/★★★ holt 5/7/8 Fantasy-Filme unter die acht nächsten.
+- **Mutant und Ghost**: Geänderte Ausprägungen werden automatisch Gewichte mit einem Stern (gestrichelte Chips, M bzw. G), verstärkbar und entfernbar.
+- **Kontinuität und Spur der Welten**: Neue Welten werden aus der bisherigen weitergerechnet und auf sie ausgerichtet, die Knoten gleiten hinüber. Die Spur unter der Gewichtsleiste führt zu jeder früheren Welt zurück, „Alle löschen“ zur kuratierten Ausgangswelt.
+- **Abstecher als Wegweiser**, MMR entfällt: Der Eintrag bleibt an seinem Ort, am Rand zeigt ein gestricheltes Schild hin („Harvey Keitel, Besetzung, weit draußen“); antippen reist hin. Der Regler „Abenteuerlust“ steuert nur die Zahl der Schilder (0 bis 6, Start 2).
+- **Seltenheit für Land, Sprache und Format** als Schalter in den Einstellungen (Standard aus): Eine Übereinstimmung zählt mit 1 − p².
+
+Gemessen am Testdatensatz (Node, `npm test`): Trefferquote der vier ähnlichsten unter den vier nächsten auf der Karte um das jeweilige Zentrum 0,81 (Live-Fassung 0,05), über die ganze Welt 0,51 (Live 0,05), Spearman 0,43 (Live 0,26); Überlappungen im Gleichgewicht 0.
+
 ## Entwickeln
 
 ```
 npm install      # einmal (js-yaml)
-npm run build    # bettet core/kubun-core.js, schemas/filme.yaml und schemas/meta/*.yaml in index.html ein
+npm run build    # bettet core/kubun-core.js, schemas/filme.yaml und schemas/meta/*.yaml in index.html und v3/index.html ein (v3 zusätzlich core/kubun-world.js)
 npm test         # Node-Tests (Rechenbeispiele aus dem Konzept, Schema, index.html aktuell)
 ```
 

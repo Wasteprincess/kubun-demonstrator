@@ -99,10 +99,12 @@
   }
 
   // ---------- Kubun ----------
-  // opts (für kubun-kosmos): {sim: key => ((a, b) => 0..1) | null, soft: true|false, idf: true|false}
+  // opts (für kubun-kosmos): {sim: key => ((a, b) => 0..1) | null, soft: true|false, idf: true|false, rarity: true|false}
   //   sim/soft: weiche Treffer über Meta-Kubuns; idf: false schaltet das Seltenheitsgewicht für alle Listen ab
+  //   rarity: Seltenheit häufiger Einzelwerte (Konzept 14.5, „Offen“): bei Facetten mit "rarity: true" im Schema zählt
+  //   eine Übereinstimmung nur mit 1 − p², p = Anteil der Einträge mit diesem Wert. Standard aus (Schalter zum Vergleichen).
   function createKubun(items, schemaIn, opts) {
-    opts = Object.assign({ sim: null, soft: true, idf: true }, opts || {});
+    opts = Object.assign({ sim: null, soft: true, idf: true, rarity: false }, opts || {});
     const schema = normaliseSchema(schemaIn);
     const props = schema.properties;
     const groups = schema.groups;
@@ -156,6 +158,14 @@
         f.weightOf = f.idf ? (x => Math.log(N / Math.max(1, cnt.get(x) || 0))) : (() => 1);
       }
       if (f.type === 'enum' && Array.isArray(f.order)) f.rank = new Map(f.order.map((v, i) => [v, i]));
+      // Seltenheit häufiger Werte: Anteil p je Wert, eine Übereinstimmung zählt mit 1 − p²
+      f.rare = null;
+      if (opts.rarity && f.rarity && (f.type === 'enum' || f.type === 'bool' || f.type === 'links' || f.type === 'kubunlink')) {
+        const cnt = new Map(); let n = 0;
+        for (const it of items) { const v = it[f.key]; if (isMissing(f, v)) continue; n++;
+          for (const x of (Array.isArray(v) ? new Set(v) : [v])) cnt.set(x, (cnt.get(x) || 0) + 1); }
+        f.rare = x => { const p = n > 0 ? (cnt.get(x) || 0) / n : 0; return 1 - p * p; };
+      }
     }
 
     // Distanz einer Facette, gerichtet a → b, 0 bis 1
@@ -171,9 +181,16 @@
         }
         case 'enum':
           if (f.rank && f.rank.has(va) && f.rank.has(vb)) return Math.abs(f.rank.get(va) - f.rank.get(vb)) / Math.max(1, f.order.length - 1);
-          return va === vb ? 0 : 1;
-        case 'bool': return va === vb ? 0 : 1;
-        case 'links': case 'kubunlink': return 1 - tversky(va, vb, f.alpha, f.beta, f.weightOf, f.sim);
+          return va === vb ? (f.rare ? 1 - f.rare(va) : 0) : 1;
+        case 'bool': return va === vb ? (f.rare ? 1 - f.rare(va) : 0) : 1;
+        case 'links': case 'kubunlink': {
+          const S = tversky(va, vb, f.alpha, f.beta, f.weightOf, f.sim);
+          if (!f.rare || S <= 0) return 1 - S;
+          // Seltenheit: Mittel von 1 − p² über die exakt gemeinsamen Werte (US und US zählt 0,51, nicht 1)
+          const setB = new Set(vb); let r = 0, n = 0;
+          for (const x of new Set(va)) if (setB.has(x)) { r += f.rare(x); n++; }
+          return 1 - S * (n ? r / n : 1);
+        }
       }
       return 1;
     }
@@ -379,53 +396,68 @@
       //  weit weg   = liegt außerhalb der Kandidatenmenge, aus der die Auswahl schöpft (nicht unter den pool · k nächsten)
       //  Brücke     = teilt einen seltenen Listenwert (in höchstens rare_share der Einträge) oder ist in einer stark
       //               gewichteten Einzelwert-Facette sehr nah (δ_f ≤ near_delta, etwa gleiches Jahr)
-      const detours = [];
-      if (nDet > 0) {
-        const taken = new Set(picks.map(p => p.item));
-        const farFrom = Math.min(all.length, Math.ceil(SER.pool * k));
-        const rareMax = Math.max(2, SER.rare_share * items.length);
-        const cands = [];
-        for (let r = farFrom; r < all.length; r++) {
-          const row = all[r]; if (taken.has(row.item)) continue;
-          const bridge = [];
-          for (const f of facets) {
-            const va = center[f.key], vb = row.item[f.key];
-            if (isMissing(f, va) || isMissing(f, vb)) continue;
-            if (f.type === 'links' || f.type === 'kubunlink') {
-              const setB = new Set(vb);
-              for (const x of new Set(va)) if (setB.has(x) && (f.count.get(x) || 0) <= rareMax)
-                bridge.push({ key: f.key, value: x, strength: f.w * Math.log(items.length / Math.max(1, f.count.get(x) || 1)) });
-            } else if (f.w >= STRONG - 1e-12 && row.dist.parts[f.key] != null && row.dist.parts[f.key] <= SER.near_delta) {
-              bridge.push({ key: f.key, value: vb, strength: f.w * (1 - row.dist.parts[f.key]) });
-            }
-          }
-          if (!bridge.length) continue;
-          bridge.sort((x, y) => y.strength - x.strength);
-          cands.push(Object.assign(row, { detour: true, bridge, bridgeStrength: bridge[0].strength }));
-        }
-        cands.sort((x, y) => (y.bridgeStrength - x.bridgeStrength) || (y.dist.d - x.dist.d));
-        // Vielfalt: erst je Brücke (Facette und Wert) der stärkste Kandidat, dann die übrigen; keine Klone untereinander
-        const seen = new Set();
-        for (const pass of [0, 1]) {
-          for (const c of cands) {
-            if (detours.length >= nDet) break;
-            if (detours.includes(c)) continue;
-            const key = c.bridge[0].key + '=' + c.bridge[0].value;
-            if (pass === 0 && seen.has(key)) continue;
-            if (detours.some(d => dsym(d.item, c.item) < 0.15)) continue;
-            detours.push(c); seen.add(key);
-          }
-        }
-      }
+      const detours = nDet > 0 ? findDetours(center, all, { n: nDet, farFrom: Math.ceil(SER.pool * k), taken: new Set(picks.map(p => p.item)), dsym }) : [];
       const res = { picks, detours, k, lambdaR, detourShare: share, adventure: adv.t, excluded: all.excluded };
       return res;
+    }
+
+
+    // Abstecher finden (aus curate herausgelöst, Konzept 14.3: ohne MMR nutzbar, für Wegweiser am Rand).
+    // all: Ergebnis von neighbours(…, {k: Infinity}); o: {n, farFrom, taken, dsym}
+    function findDetours(center, all, o) {
+      const nDet = o.n, dsym = o.dsym || ((a, b) => distanceSym(a, b).d);
+      const detours = [];
+      if (nDet <= 0) return detours;
+      const taken = o.taken || new Set();
+      const farFrom = Math.min(all.length, o.farFrom);
+      const rareMax = Math.max(2, SER.rare_share * items.length);
+      const cands = [];
+      for (let r = farFrom; r < all.length; r++) {
+        const row = all[r]; if (taken.has(row.item)) continue;
+        const bridge = [];
+        for (const f of facets) {
+          const va = center[f.key], vb = row.item[f.key];
+          if (isMissing(f, va) || isMissing(f, vb)) continue;
+          if (f.type === 'links' || f.type === 'kubunlink') {
+            const setB = new Set(vb);
+            for (const x of new Set(va)) if (setB.has(x) && (f.count.get(x) || 0) <= rareMax)
+              bridge.push({ key: f.key, value: x, strength: f.w * Math.log(items.length / Math.max(1, f.count.get(x) || 1)) });
+          } else if (f.w >= STRONG - 1e-12 && row.dist.parts[f.key] != null && row.dist.parts[f.key] <= SER.near_delta) {
+            bridge.push({ key: f.key, value: vb, strength: f.w * (1 - row.dist.parts[f.key]) });
+          }
+        }
+        if (!bridge.length) continue;
+        bridge.sort((x, y) => y.strength - x.strength);
+        cands.push(Object.assign(row, { detour: true, bridge, bridgeStrength: bridge[0].strength }));
+      }
+      cands.sort((x, y) => (y.bridgeStrength - x.bridgeStrength) || (y.dist.d - x.dist.d));
+      // Vielfalt: erst je Brücke (Facette und Wert) der stärkste Kandidat, dann die übrigen; keine Klone untereinander
+      const seen = new Set();
+      for (const pass of [0, 1]) {
+        for (const c of cands) {
+          if (detours.length >= nDet) break;
+          if (detours.includes(c)) continue;
+          const key = c.bridge[0].key + '=' + c.bridge[0].value;
+          if (pass === 0 && seen.has(key)) continue;
+          if (detours.some(d => dsym(d.item, c.item) < 0.15)) continue;
+          detours.push(c); seen.add(key);
+        }
+      }
+      return detours;
+    }
+    // Wegweiser (Konzept 14.3): Abstecher ohne Auswahl ums Zentrum. Weit weg heißt außerhalb der far nächsten Einträge.
+    function signposts(center, conds, o) {
+      o = o || {};
+      const all = neighbours(center, conds || [], { k: Infinity, model: o.model });
+      const far = o.far != null ? o.far : Math.ceil(SER.pool * 8);
+      return findDetours(center, all, { n: Math.max(0, o.n | 0), farFrom: far, dsym: o.distSym });
     }
 
     return {
       version: VERSION, items, schema, facets, comparable: facets, weightTotal: W_ALL, lambda: LAMBDA,
       isMissing: (key, v) => { const p = propOf(key); return p ? isMissing(p, v) : true; },
       facetDelta, distance, distanceSym, satisfaction, condMet, magnetTerm, magnetPull, neighbours, tauOf,
-      explain, skeleton, softPairs, curate, adventure, serendipity: SER, strongFacets
+      explain, skeleton, softPairs, curate, adventure, serendipity: SER, strongFacets, findDetours, signposts
     };
   }
 

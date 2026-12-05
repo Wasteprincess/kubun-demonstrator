@@ -52,6 +52,7 @@ serendipity:
 
 # type folgt kubun-kosmos (int, float, range, enum, bool, string, text, links).
 # tau: Abstand, ab dem sich zwei Werte deutlich verschieden anfühlen (Distanz 1 − e^(−|a−b|/tau)).
+# rarity: true heißt, diese Facette kann das Seltenheitsgewicht 1 − p² bekommen (Konzept 14.5, Schalter, Standard aus, vorläufig).
 # phrase: Wortlaut für Abstecher („teilt nur die Regie“).
 # weight: 0 heißt wie in kubun-kosmos "anzeigen, aber nicht vergleichen".
 properties:
@@ -62,9 +63,9 @@ properties:
   - {key: tags,      label: Themen,    column: tags,      type: links, meta: thema, group: inhalt, share: 0.6, phrase: die Themen}
   - {key: directors, label: Regie,     column: directors, type: links, meta: person, group: personen, share: 0.6, phrase: die Regie}
   - {key: cast,      label: Besetzung, column: cast,      type: links, meta: person, group: personen, share: 0.4, phrase: die Besetzung}
-  - {key: countries, label: Länder,    column: countries, type: links, meta: ort, group: herkunft, share: 0.7, phrase: die Länder}
-  - {key: language,  label: Sprache,   column: language,  type: enum,  group: herkunft, share: 0.3, phrase: die Sprache}
-  - {key: format,    label: Format,    column: format,    type: enum,  group: form, share: 0.6, phrase: das Format}
+  - {key: countries, label: Länder,    column: countries, type: links, meta: ort, group: herkunft, share: 0.7, rarity: true, phrase: die Länder}
+  - {key: language,  label: Sprache,   column: language,  type: enum,  group: herkunft, share: 0.3, rarity: true, phrase: die Sprache}
+  - {key: format,    label: Format,    column: format,    type: enum,  group: form, share: 0.6, rarity: true, phrase: das Format}
 
 sections:
   - {id: details, label: Details,  keys: [genres, year, runtime, language, format, countries]}
