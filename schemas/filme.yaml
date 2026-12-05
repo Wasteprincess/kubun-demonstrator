@@ -35,20 +35,36 @@ defaults:
 # Magnete (Konzept 3.6): score = d(z→b) + lambda · Σ stärke · (1 − erfüllung) / Anzahl Magnete
 magnet: {lambda: 0.5}
 
+# Serendipität ohne Lernen (Konzept 5). Regler „Abenteuerlust“ 0 … 1: Anteil der Abstecher 0 … max_share,
+# λr (Relevanz gegen Vielfalt bei MMR) 1 … lambda_r_min. Start: detour_share 10 % (05.12.2026 von Greta vorläufig
+# freigegeben), daraus Regler ⅓ und λr 0,8.
+serendipity:
+  detour_share: 0.10     # vorläufig
+  max_share: 0.30
+  lambda_r: 0.8          # Startwert aus Konzept 5 (ergibt sich aus dem Regler)
+  lambda_r_min: 0.4
+  pool: 4                # MMR wählt aus den pool · k nächsten; Abstecher liegen außerhalb davon („weit weg“)
+  rare_share: 0.05       # Brücke: gemeinsamer Listenwert, der in höchstens 5 % der Einträge vorkommt, …
+  near_delta: 0.1        # … oder eine stark gewichtete Einzelwert-Facette (Jahr) mit δ ≤ 0,1
+  # Abweichung vom Konzepttext (entferntesste 30 % und δ_f ≤ 0,1 je ganzer Facette): ergab am Filmdatensatz für
+  # 287 von 336 Zentren weniger als 2 Kandidaten, fast nur „gleiches Jahr“. Vorläufig, Entscheidung offen.
+  status: vorläufig
+
 # type folgt kubun-kosmos (int, float, range, enum, bool, string, text, links).
 # tau: Abstand, ab dem sich zwei Werte deutlich verschieden anfühlen (Distanz 1 − e^(−|a−b|/tau)).
+# phrase: Wortlaut für Abstecher („teilt nur die Regie“).
 # weight: 0 heißt wie in kubun-kosmos "anzeigen, aber nicht vergleichen".
 properties:
   - {key: title,     label: Titel,     column: title,     type: string, weight: 0}
-  - {key: year,      label: Jahr,      column: year,      type: int,   tau: 10, group: zeit}          # τ in Jahren
-  - {key: runtime,   label: Laufzeit,  column: runtime,   type: int,   unit: min,  tau: 30, group: form, share: 0.4}
-  - {key: genres,    label: Genres,    column: genres,    type: links, meta: genre, group: inhalt, share: 0.4}
-  - {key: tags,      label: Themen,    column: tags,      type: links, meta: thema, group: inhalt, share: 0.6}
-  - {key: directors, label: Regie,     column: directors, type: links, meta: person, group: personen, share: 0.6}
-  - {key: cast,      label: Besetzung, column: cast,      type: links, meta: person, group: personen, share: 0.4}
-  - {key: countries, label: Länder,    column: countries, type: links, meta: ort, group: herkunft, share: 0.7}
-  - {key: language,  label: Sprache,   column: language,  type: enum,  group: herkunft, share: 0.3}
-  - {key: format,    label: Format,    column: format,    type: enum,  group: form, share: 0.6}
+  - {key: year,      label: Jahr,      column: year,      type: int,   tau: 10, group: zeit, phrase: das Jahr}          # τ in Jahren
+  - {key: runtime,   label: Laufzeit,  column: runtime,   type: int,   unit: min,  tau: 30, group: form, share: 0.4, phrase: die Laufzeit}
+  - {key: genres,    label: Genres,    column: genres,    type: links, meta: genre, group: inhalt, share: 0.4, phrase: die Genres}
+  - {key: tags,      label: Themen,    column: tags,      type: links, meta: thema, group: inhalt, share: 0.6, phrase: die Themen}
+  - {key: directors, label: Regie,     column: directors, type: links, meta: person, group: personen, share: 0.6, phrase: die Regie}
+  - {key: cast,      label: Besetzung, column: cast,      type: links, meta: person, group: personen, share: 0.4, phrase: die Besetzung}
+  - {key: countries, label: Länder,    column: countries, type: links, meta: ort, group: herkunft, share: 0.7, phrase: die Länder}
+  - {key: language,  label: Sprache,   column: language,  type: enum,  group: herkunft, share: 0.3, phrase: die Sprache}
+  - {key: format,    label: Format,    column: format,    type: enum,  group: form, share: 0.6, phrase: das Format}
 
 sections:
   - {id: details, label: Details,  keys: [genres, year, runtime, language, format, countries]}
