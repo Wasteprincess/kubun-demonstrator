@@ -11,11 +11,12 @@ Kubun (区分) ist ein Werkzeug zum Stöbern in Datenbanken: Ein Film steht in d
 - Gewichte wirken abgestuft: Ein Film von 1996 erfüllt „Jahr ≈ 1995“ fast ganz, einer von 2005 nur zu 37 %. Die Sterne am Gewicht (antippen) setzen die Stärke 1 bis 3.
 - Lupe: Suche nach Titel, Regie oder Besetzung. Herz: Favoriten. Zahnrad: Farbthema, Gewichtungsmodell, Abenteuerlust, Anzahl der Filme.
 - Seitenleiste eines Films: „Näher wegen“ nennt die drei größten Anteile an der Ähnlichkeit, „Skelett“ legt die ganze Rechnung offen (Gewicht, τ bzw. α/β, Distanz, Anteil je Facette).
+- „Verwandt gezählt“: Verwandte Genres zählen teilweise (Krimi ≈ Thriller 60 %). Abschaltbar in den Einstellungen unter „Weiche Treffer (Genre)“.
 - Gestrichelte Kreise mit „Abstecher“: Filme, die eigentlich weit weg liegen, aber etwas Seltenes mit der Mitte teilen (etwa dieselbe Schauspielerin oder ein seltenes Thema). Sie werden an den Rand der Nachbarschaft geholt.
 
 ## Ähnlichkeit (kubun-core v2)
 
-Grundlage ist das Konzept „Kubun Ähnlichkeitsalgorithmus Konzept v1“ (Dezember 2026), Schritte 1 bis 5:
+Grundlage ist das Konzept „Kubun Ähnlichkeitsalgorithmus Konzept v1“ (Dezember 2026), Schritte 1 bis 6:
 
 - **Schemadatei je Kubun** (`schemas/filme.yaml`, Aufbau wie in kubun-kosmos): Typen, Schwellen τ, Facettengruppen mit Gewichten, Tversky-Parameter. Die Startgewichte sind vorläufig.
 - **Gower-Mittel** über die Facetten, die bei beiden Filmen belegt sind. Fehlende Werte fallen heraus, statt als 0,5 geschätzt zu werden; die Abdeckung zeigt „wenig Daten“ an.
@@ -26,6 +27,7 @@ Grundlage ist das Konzept „Kubun Ähnlichkeitsalgorithmus Konzept v1“ (Dezem
 - **Begründung und Skelett**: Anteil einer Facette an der Nähe = w · (1 − δ) / Σ w · (1 − δ), exakt aus dem Modell.
 - **Gegen Klone (MMR)**: Die beschrifteten Filme werden nach Maximal Marginal Relevance gewählt (λr = 0,8). Um „Inception“ stehen so unter den ersten acht vier statt sechs Nolan-Filme.
 - **Abstecher**: 10 % der Plätze (vorläufig), Regler „Abenteuerlust“ 0 bis 30 %; er senkt zugleich λr von 1 auf 0,4. Abstecher liegen außerhalb der 4 · k nächsten Filme und teilen einen seltenen Wert (höchstens 5 % der Filme) oder fast dasselbe Jahr.
+- **Erstes Meta-Kubun Genre** (`schemas/meta/genre.yaml`, Schritt 6): kleine, von Hand kuratierte Tabelle (31 Paare, vorläufig). Ein Genre des Zentrums, das der Film nicht hat, zählt mit dem Wert des verwandtesten Genres als gemeinsam; der gemeinsame Anteil wiegt die Seltenheit des häufigeren der beiden Genres, damit „Western ≈ Abenteuer“ nicht mehr zählt als ein exakter Abenteuer-Treffer. Drama hat bewusst kaum Verwandte. Wirkung am Testdatensatz: Bei 197 von 336 Filmen ändern sich im Schnitt 1,3 der acht nächsten.
 
 Der Kern `core/kubun-core.js` ist dieselbe Datei wie im Repo kubun-kosmos.
 
@@ -33,7 +35,7 @@ Der Kern `core/kubun-core.js` ist dieselbe Datei wie im Repo kubun-kosmos.
 
 ```
 npm install      # einmal (js-yaml)
-npm run build    # bettet core/kubun-core.js und schemas/filme.yaml in index.html ein
+npm run build    # bettet core/kubun-core.js, schemas/filme.yaml und schemas/meta/*.yaml in index.html ein
 npm test         # Node-Tests (Rechenbeispiele aus dem Konzept, Schema, index.html aktuell)
 ```
 

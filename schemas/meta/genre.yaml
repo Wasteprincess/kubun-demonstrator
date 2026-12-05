@@ -1,0 +1,61 @@
+# Meta-Kubun Genre (Demonstrator, erster Kosmos-Test mit weichen Treffern)
+# Konzept "Kubun Ähnlichkeitsalgorithmus Konzept v1", Abschnitt 4 und Abschnitt 13, Schritt 6.
+# Entscheidung 05.12.2026 (Greta): Genre als Testfall mit einer von Hand kuratierten kleinen Ähnlichkeitstabelle.
+#
+# Wirkung im Kern: In der Liste "genres" zählt ein Genre des Zentrums, das der Kandidat nicht hat, mit s als
+# gemeinsam, wenn der Kandidat ein verwandtes Genre hat (bestes s). Exakte Treffer bleiben 1, alles, was hier
+# nicht steht, bleibt 0. Die Tabelle ist symmetrisch.
+#
+# Leitlinien für die Werte (vorläufig, von Claude vorgeschlagen, Greta prüft):
+#   0,8  fast dasselbe, nur anders benannt (Musik und Musical)
+#   0,6  gleiche Familie, oft austauschbar (Krimi und Thriller, Biografie und Historie)
+#   0,4  verwandt, teilen typische Stimmung oder Welt (Action und Abenteuer, Fantasy und Abenteuer)
+#   0,2 bis 0,3  berühren sich (Komödie und Romanze, Thriller und Action)
+#   Drama bekommt bewusst fast keine Verwandten: Es steht in 199 von 336 Filmen, weiche Treffer würden es
+#   zum Allesverbinder machen und die Wirkung der Seltenheitsgewichtung aufheben.
+id: genre
+label: Genre
+facet: genres            # Facette im Film-Schema, die dieses Meta-Kubun nutzt
+curation:
+  by: Greta Hoffmann (Zuarbeit Claude)
+  status: vorläufig
+  date: 2026-12-05
+objects: [Drama, Komödie, Thriller, Science-Fiction, Krimi, Abenteuer, Romanze, Fantasy, Action, Mystery,
+          Horror, Familie, Biografie, Kriegsfilm, Historie, Western, Musik, Musical, Sport]
+pairs:
+  # Spannung
+  - [Krimi, Thriller, 0.6]
+  - [Thriller, Mystery, 0.6]
+  - [Krimi, Mystery, 0.5]
+  - [Thriller, Horror, 0.4]
+  - [Mystery, Horror, 0.4]
+  - [Thriller, Action, 0.3]
+  - [Krimi, Action, 0.2]
+  # Spekulatives
+  - [Science-Fiction, Fantasy, 0.4]
+  - [Fantasy, Horror, 0.3]
+  - [Science-Fiction, Horror, 0.2]
+  - [Science-Fiction, Mystery, 0.2]
+  # Action und Abenteuer
+  - [Action, Abenteuer, 0.5]
+  - [Fantasy, Abenteuer, 0.4]
+  - [Science-Fiction, Abenteuer, 0.3]
+  - [Science-Fiction, Action, 0.3]
+  - [Western, Abenteuer, 0.4]
+  - [Western, Action, 0.3]
+  - [Kriegsfilm, Action, 0.3]
+  # Geschichte und Leben
+  - [Kriegsfilm, Historie, 0.5]
+  - [Western, Historie, 0.3]
+  - [Biografie, Historie, 0.6]
+  - [Biografie, Drama, 0.3]
+  - [Biografie, Musik, 0.3]
+  - [Biografie, Sport, 0.3]
+  - [Musik, Musical, 0.8]
+  # Leichtes und Familie
+  - [Komödie, Familie, 0.4]
+  - [Komödie, Romanze, 0.3]
+  - [Familie, Abenteuer, 0.3]
+  - [Familie, Fantasy, 0.3]
+  - [Musical, Romanze, 0.2]
+  - [Musical, Komödie, 0.2]

@@ -38,7 +38,7 @@ test('Schema: Film-Kubun rechnet vollständig aus der Schemadatei', () => {
 test('Schema: index.html enthält den aktuellen Kern und das aktuelle Schema', () => {
   assert.equal(render(html), html, 'npm run build ausführen');
   assert.ok(html.includes('kb.distanceSym('), 'Karte rechnet symmetrisch');
-  assert.ok(html.includes('KubunCore.createKubun(FILMS, KUBUN_SCHEMA)'), 'App übergibt das ganze Schema (Gruppen, τ, Tversky)');
+  assert.ok(html.includes('KubunCore.createKubun(FILMS, KUBUN_SCHEMA, {'), 'App übergibt das ganze Schema (Gruppen, τ, Tversky) und die Meta-Kubuns');
 });
 
 // ---------- Schritt 2: kubun-core v2 ----------
