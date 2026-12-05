@@ -37,7 +37,8 @@ Der Kern `core/kubun-core.js` ist dieselbe Datei wie im Repo kubun-kosmos.
 
 Konzept Abschnitt 14, Schritte 7 bis 10 (05.12.2026):
 
-- **Welt mit Physik** (`core/kubun-world.js`): Lage aus der Ähnlichkeit (Nachbarschafts-Einbettung, Start aus der klassischen MDS), Federn halten jeden Knoten an seinem Platz, gleich große Knoten stoßen sich als Rechtecke ab, bis Ruhe einkehrt; am Ende setzt eine Legalisierung vom Zentrum aus jeden Knoten an die nächste freie Stelle. Im Gleichgewicht überlappt nichts.
+- **Welt mit Physik** (`core/kubun-world.js`): Lage aus der Ähnlichkeit (Nachbarschafts-Einbettung, Start aus der klassischen MDS), Federn halten jeden Knoten an seinem Platz, ähnliche Nachbarn ziehen sich leicht an, gleich große Knoten stoßen sich als Kreise ab wie Murmeln (Rechtecke ergaben ein Raster), bis Ruhe einkehrt. Im Gleichgewicht überlappt nichts. Knoten schweben im Gleichgewicht ganz leicht (Einstellungen „Schweben“, bei „Bewegung reduzieren“ aus).
+- **Sphären**: zwei Höfe um das Zentrum, innen „sehr ähnlich“ (höchstens 0,06 unähnlicher als der Ähnlichste), außen „ähnlich“ (0,15), ihr Rand folgt den Knoten, die dort liegen.
 - **Gleich große, beschriftete Knoten**, nur das Zentrum ist hervorgehoben. Was man sieht, hängt nur vom Ort ab. Beim Standardzoom sind am Handy etwa Zentrum plus drei bis vier Einträge im Bild; beim Herauszoomen schrumpft alles gleichmäßig, ab einer Stufe verschwinden alle Namen zugleich.
 - **Die Welt ordnet sich um das Zentrum**: Federn vom Zentrum zu seinen zwölf ähnlichsten Einträgen, Ruhelänge in der Reihenfolge der Ähnlichkeit; Fremde weichen aus der Nachbarschaft. Das Zentrum bleibt stehen, bis ein neues gesetzt wird.
 - **Gewichte formen die Geometrie**: Jedes Gewicht wird eine eigene Facette „Gewicht: X“ (Erfüllungsgrad, das Zentrum ist Wunschpunkt) und hebt seine Facette und seine Facettengruppe. Arrival plus Fantasy ★/★★/★★★ holt 5/7/8 Fantasy-Filme unter die acht nächsten.
@@ -46,7 +47,7 @@ Konzept Abschnitt 14, Schritte 7 bis 10 (05.12.2026):
 - **Abstecher als Wegweiser**, MMR entfällt: Der Eintrag bleibt an seinem Ort, am Rand zeigt ein gestricheltes Schild hin („Harvey Keitel, Besetzung, weit draußen“); antippen reist hin. Der Regler „Abenteuerlust“ steuert nur die Zahl der Schilder (0 bis 6, Start 2).
 - **Seltenheit für Land, Sprache und Format** als Schalter in den Einstellungen (Standard aus): Eine Übereinstimmung zählt mit 1 − p².
 
-Gemessen am Testdatensatz (Node, `npm test`): Trefferquote der vier ähnlichsten unter den vier nächsten auf der Karte um das jeweilige Zentrum 0,81 (Live-Fassung 0,05), über die ganze Welt 0,51 (Live 0,05), Spearman 0,43 (Live 0,26); Überlappungen im Gleichgewicht 0.
+Gemessen am Testdatensatz (Node, `npm test`): Trefferquote der vier ähnlichsten unter den vier nächsten auf der Karte um das jeweilige Zentrum 0,85 (Live-Fassung 0,05), über die ganze Welt 0,44 (Live 0,05); Überlappungen im Gleichgewicht 0; Anteil der Nachbarrichtungen genau waagerecht oder senkrecht 8 % (Rechtecke 31 %, Zufall etwa 22 %).
 
 ## Entwickeln
 

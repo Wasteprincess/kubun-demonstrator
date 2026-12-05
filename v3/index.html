@@ -399,18 +399,19 @@ body{background:#09121b;color-scheme:dark;overflow:hidden}
 }
 
 /* ---------- v3: Welt mit gleich großen Knoten (Konzept 14) ---------- */
-.kb .node{width:120px;height:96px;transform-origin:0 0;transition:none;gap:6px;justify-content:flex-start;z-index:2}
+.kb .node{width:128px;height:128px;padding-top:16px;box-sizing:border-box;transform-origin:0 0;transition:none;gap:6px;justify-content:flex-start;z-index:2}
 .kb .node .disc{width:56px;height:56px;flex:none}
-.kb .node .lbl{font-size:13px;line-height:15px;max-width:120px;-webkit-line-clamp:2;opacity:1;transition:opacity .25s}
-.kb .node.center{width:120px;z-index:3}
+.kb .node .lbl{font-size:13px;line-height:15px;max-width:110px;-webkit-line-clamp:2;opacity:1;transition:opacity .25s}
+.kb .node.center{width:128px;z-index:3}
 .kb .node.center .disc{box-shadow:0 0 0 6px var(--center-ring)}
-.kb .node.center .lbl{font-size:13px;line-height:15px;max-width:120px;margin-top:0;font-weight:700;-webkit-line-clamp:2}
-.kb .node .badge{position:absolute;top:-14px;left:50%;transform:translateX(-50%);margin:0;white-space:nowrap;font-size:9px}
+.kb .node.center .lbl{font-size:13px;line-height:15px;max-width:110px;margin-top:0;font-weight:700;-webkit-line-clamp:2}
+.kb .node .badge{position:absolute;top:0;left:50%;transform:translateX(-50%);margin:0;white-space:nowrap;font-size:9px}
 .kb .node.detour .badge{display:block;color:var(--cyan)}
 .kb .node.sparse .disc{opacity:.55}
 .kb #layer.nolabels .lbl,.kb #layer.nolabels .badge{opacity:0}
 .kb .node.center.ghost .disc,.kb .node.center.mutant .disc{box-shadow:0 0 0 6px var(--pink)}
-.kb-district{display:none}
+.kb .kb-district{display:block;position:absolute;left:0;top:0;border-radius:50%;pointer-events:none;transform-origin:50% 50%;transition:none;z-index:1}
+.kb .kb-district[hidden]{display:none}
 .signs{pointer-events:none;z-index:4}
 .kb .sign{position:absolute;left:0;top:0;pointer-events:auto;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:7px;align-items:center;text-align:left;max-width:200px;border-radius:16px!important;background:var(--surface);color:var(--cyan);border:1.5px dashed var(--cyan);padding:5px 11px 5px 8px;font:inherit;font-size:12.5px;line-height:15px;cursor:pointer;box-shadow:var(--shadow-float);white-space:nowrap}
 .kb .sign span{overflow:hidden;text-overflow:ellipsis;grid-column:2}
@@ -993,7 +994,9 @@ body{background:#09121b;color-scheme:dark;overflow:hidden}
 
   const DEFAULTS = {
     box: [120, 96],          // Knoten in Weltkoordinaten: Breite, Höhe (Scheibe plus zwei Zeilen Name), alle gleich
-    gap: 36,                 // Mindestabstand zwischen zwei Knoten (Luft, damit nur wenige gleichzeitig im Bild sind)
+    shape: 'circle',         // Kollisionsform: 'circle' (Murmeln, organisch) oder 'box' (Rechtecke, ergibt Raster)
+    radius: 64,              // Kreis um Scheibe und Namen (Name höchstens 110 breit, zwei Zeilen)
+    gap: 14,                 // Mindestabstand zwischen zwei Knoten (wie viele im Bild sind, regelt die Zoomgrenze)
     spread: 1.15,            // mittlerer Abstand zum ähnlichsten Nachbarn = spread · Knotenbreite
     knn: 6,                  // Federn zu den k ähnlichsten Nachbarn
     k_anchor: 0.12,          // Feder zum eigenen Platz aus der MDS
@@ -1011,6 +1014,7 @@ body{background:#09121b;color-scheme:dark;overflow:hidden}
     embed: 'neighbours',     // Lage: 'neighbours' (Nachbarschafts-Einbettung, Start aus MDS) oder 'mds' (nur klassische MDS)
     perplexity: 10, embed_iters: 400, warm_iters: 100, warm_exaggerate: 0,   // warm_iters > 0: aus der bisherigen Welt weiterrechnen statt neu einbetten
     center_k: 12,            // Federn vom Zentrum zu seinen ähnlichsten Einträgen
+    k_attract: 0.08,         // Anziehung zwischen ähnlichen Nachbarn (nur ziehend, Ruhelänge = Berührung)
     called_anchor: 0.1,      // Ankerstärke der gerufenen Einträge (Anteil von k_anchor)
     k_center: 0.5, center_ring: 1.9,  // Nachbarschaft: erster Ring bis center_ring Knotenbreiten weiter außen
     room: 2.2                // Fläche der Welt = room · Platzbedarf aller Knoten (Luft zwischen Regionen)
@@ -1190,7 +1194,7 @@ body{background:#09121b;color-scheme:dark;overflow:hidden}
     let s = 0, c = 0;
     for (let i = 0; i < m; i++) { const j = nn[i].find(q => D[i * m + q] > 1e-9); if (j != null) { s += D[i * m + j]; c++; } }
     s /= Math.max(1, c);
-    return P.spread * P.box[0] / Math.max(0.01, s);
+    return P.spread * span(P) / Math.max(0.01, s);
   }
 
   // Procrustes: dreht/spiegelt X (2·m) so, dass es möglichst gut auf Y liegt (gleiche Reihenfolge), ohne Maßstab.
@@ -1229,9 +1233,9 @@ body{background:#09121b;color-scheme:dark;overflow:hidden}
       const top = row.slice(0, P.center_k), d0 = D[pin * m + top[0]] || 0, d1 = D[pin * m + top[top.length - 1]] || d0;
       // Ringe: der Allerähnlichste liegt direkt am Zentrum, der center_k-te am Rand der Nachbarschaft; dazwischen
       // verteilt nach dem Ähnlichkeitsabstand (Reihenfolge und Verhältnisse bleiben)
-      const r1 = Math.hypot(P.box[0], P.box[1]) * 0.55 + P.gap, r2 = r1 + P.center_ring * (P.box[0] + P.gap);
+      const sp = span(P) + P.gap, r1 = P.shape === 'circle' ? sp : Math.hypot(P.box[0], P.box[1]) * 0.55 + P.gap, r2 = r1 + P.center_ring * sp;
       st.cs = top.map((j, r) => ({ j, t: r1 + (r2 - r1) * (d1 > d0 ? (D[pin * m + j] - d0) / (d1 - d0) : r / Math.max(1, top.length - 1)), k: P.k_center }));
-      st.clear = r2 + 0.5 * (P.box[0] + P.gap); st.top = new Set(top);
+      st.clear = r2 + 1.05 * sp; st.top = new Set(top);   // Fremde bleiben eine volle Knotenbreite hinter dem äußersten Ring
       // Startlage: Gerufene beginnen auf ihrem Ring in ihrer Richtung, Fremde vor dem Kreis (die Anzeige gleitet trotzdem)
       const px = st.pos[2 * pin], py = st.pos[2 * pin + 1];
       const put = (j, r) => { let dx = st.pos[2 * j] - px, dy = st.pos[2 * j + 1] - py, d = Math.hypot(dx, dy);
@@ -1241,6 +1245,46 @@ body{background:#09121b;color-scheme:dark;overflow:hidden}
       for (let j = 0; j < m; j++) if (j !== pin && !st.top.has(j)) { const d = Math.hypot(st.pos[2 * j] - px, st.pos[2 * j + 1] - py); if (d < st.clear) put(j, st.clear); }
     }
     return st;
+  }
+
+  // Platzbedarf eines Knotens (Mittelpunktsabstand, ab dem sich zwei nicht berühren), ohne bzw. mit Mindestabstand
+  const span = P => P.shape === 'circle' ? 2 * P.radius : P.box[0];
+  // Überlappende Kreise (Durchmesser dia), über ein Gitter; Rückgabe [[i, j, überlappung, dx, dy, d], …]
+  function circlePairs(pos, m, dia, active, tol) {
+    tol = tol || 1e-9;
+    const cell = dia, grid = new Map(), out = [];
+    for (let i = 0; i < m; i++) {
+      if (active && !active[i]) continue;
+      const gx = Math.floor(pos[2 * i] / cell), gy = Math.floor(pos[2 * i + 1] / cell);
+      for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+        const cl = grid.get((gx + ox) + ',' + (gy + oy)); if (!cl) continue;
+        for (const j of cl) {
+          const dx = pos[2 * i] - pos[2 * j], dy = pos[2 * i + 1] - pos[2 * j + 1], d = Math.hypot(dx, dy);
+          if (d < dia - tol) out.push([j, i, dia - d, dx, dy, d]);
+        }
+      }
+      const key = gx + ',' + gy; if (!grid.has(key)) grid.set(key, []); grid.get(key).push(i);
+    }
+    return out;
+  }
+  // Kreise radial auseinanderschieben (entlang der Verbindungslinie); das Zentrum bewegt sich nicht
+  function resolveCircles(st, dia, passes) {
+    const pos = st.pos;
+    for (let p = 0; p < passes; p++) {
+      // Toleranz 0,5 im Mindestabstand: winzige Rundungsreste lösen sonst Kaskaden in der Legalisierung aus
+      const pairs = circlePairs(pos, st.m, dia, st.active, 0.5);
+      if (!pairs.length) return 0;
+      for (const [i, j] of pairs) {
+        let dx = pos[2 * j] - pos[2 * i], dy = pos[2 * j + 1] - pos[2 * i + 1], d = Math.hypot(dx, dy);
+        if (d >= dia) continue;
+        if (d < 1e-6) { const t = (i * 7 + j * 13) * 2.39996; dx = Math.cos(t); dy = Math.sin(t); d = 1; }
+        const o = (dia - Math.hypot(pos[2 * j] - pos[2 * i], pos[2 * j + 1] - pos[2 * i + 1])) + 0.6;
+        const wi = i === st.pin ? 0 : (j === st.pin ? 1 : 0.5), wj = j === st.pin ? 0 : (i === st.pin ? 1 : 0.5);
+        pos[2 * i] -= dx / d * o * wi; pos[2 * i + 1] -= dy / d * o * wi;
+        pos[2 * j] += dx / d * o * wj; pos[2 * j + 1] += dy / d * o * wj;
+      }
+    }
+    return circlePairs(pos, st.m, dia, st.active, 0.5).length;
   }
 
   // Überlappende Paare (Rechtecke box + gap/2 rundum), über ein Gitter; Rückgabe [[i, j, ox, oy], …]
@@ -1287,8 +1331,8 @@ body{background:#09121b;color-scheme:dark;overflow:hidden}
 
   // Legalisieren: vom Zentrum nach außen setzt jeder Knoten sich an die nächste freie Stelle (Spirale um seinen Platz).
   // Garantiert null Überlappung; im Gleichgewicht verschiebt es nur die wenigen Knoten, die noch berühren.
-  function legalize(st, bw, bh) {
-    const { m, pos } = st, act = st.active, cell = Math.max(bw, bh), grid = new Map();
+  function legalize(st, bw, bh, dia) {
+    const { m, pos } = st, act = st.active, cell = dia || Math.max(bw, bh), grid = new Map();
     const order = []; for (let i = 0; i < m; i++) if (!act || act[i]) order.push(i);
     const px = st.pin != null ? pos[2 * st.pin] : 0, py = st.pin != null ? pos[2 * st.pin + 1] : 0;
     order.sort((a, b) => (a === st.pin ? -1 : b === st.pin ? 1 : Math.hypot(pos[2 * a] - px, pos[2 * a + 1] - py) - Math.hypot(pos[2 * b] - px, pos[2 * b + 1] - py)));
@@ -1296,7 +1340,10 @@ body{background:#09121b;color-scheme:dark;overflow:hidden}
       const gx = Math.floor(x / cell), gy = Math.floor(y / cell);
       for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
         const cl = grid.get((gx + ox) + ',' + (gy + oy)); if (!cl) continue;
-        for (const j of cl) if (bw - Math.abs(x - pos[2 * j]) > 1e-9 && bh - Math.abs(y - pos[2 * j + 1]) > 1e-9) return false;
+        for (const j of cl) {
+          if (dia) { if (Math.hypot(x - pos[2 * j], y - pos[2 * j + 1]) < dia - 0.5) return false; }
+          else if (bw - Math.abs(x - pos[2 * j]) > 1e-9 && bh - Math.abs(y - pos[2 * j + 1]) > 1e-9) return false;
+        }
       }
       return true;
     };
@@ -1304,10 +1351,10 @@ body{background:#09121b;color-scheme:dark;overflow:hidden}
     for (const i of order) {
       let x = pos[2 * i], y = pos[2 * i + 1];
       if (!free(x, y)) {
-        const stp = Math.min(bw, bh) / 12; let found = false;
+        const stp = (dia || Math.min(bw, bh)) / 12; let found = false;
         for (let k = 1; k < 4000 && !found; k++) {
           const r = k * stp, na = Math.max(8, Math.ceil(2 * Math.PI * r / stp));
-          for (let a = 0; a < na; a++) { const t = a / na * 2 * Math.PI, cx = x + r * Math.cos(t), cy = y + r * Math.sin(t) * bh / bw;
+          for (let a = 0; a < na; a++) { const t = a / na * 2 * Math.PI, cx = x + r * Math.cos(t), cy = y + r * Math.sin(t) * (dia ? 1 : bh / bw);
             if (free(cx, cy)) { x = cx; y = cy; found = true; break; } }
         }
         moved++;
@@ -1321,7 +1368,7 @@ body{background:#09121b;color-scheme:dark;overflow:hidden}
   // Ein Schritt (oder mehrere); Rückgabe: true, wenn Gleichgewicht erreicht
   function step(st, iters) {
     const { m, pos, vel, anchor, nn, D, P, scale } = st;
-    const bw = P.box[0] + P.gap, bh = P.box[1] + P.gap;
+    const bw = P.box[0] + P.gap, bh = P.box[1] + P.gap, circ = P.shape === 'circle', dia = 2 * P.radius + P.gap;
     const act = st.active;
     for (let it = 0; it < (iters || 1); it++) {
       const fx = new Float64Array(m), fy = new Float64Array(m);
@@ -1334,12 +1381,19 @@ body{background:#09121b;color-scheme:dark;overflow:hidden}
         const L = nn[i];
         for (let r = 0; r < L.length; r++) {
           const j = L[r]; if (act && !act[j]) continue;
+          // Beziehungen zum Zentrum regeln allein die Zentrumsfedern (sonst ziehen Nachbarn des Zentrums sich an es heran
+          // und überholen Ähnlichere)
+          if (st.cs.length && (i === st.pin || j === st.pin)) continue;
           const dx = pos[2 * j] - pos[2 * i], dy = pos[2 * j + 1] - pos[2 * i + 1];
           // Ruhelänge nie kürzer als ein Knoten breit ist, sonst zieht die Feder gegen die Kollision
-          const d = Math.hypot(dx, dy) || 0.01, t = Math.max(D[i * m + j] * scale, P.box[0] + P.gap);
+          const d = Math.hypot(dx, dy) || 0.01, t = Math.max(D[i * m + j] * scale, span(P) + P.gap);
           const k = P.k_spring * Math.exp(-r / P.spring_falloff) * 0.5;
           const f = k * (d - t) / d;
           fx[i] += dx * f; fy[i] += dy * f; fx[j] -= dx * f; fy[j] -= dy * f;
+          // Anziehung untereinander: ähnliche Nachbarn ziehen sich bis zur Berührung an, stoßen aber nicht ab
+          // (Stärke nach Ähnlichkeit); so ballen sich Inseln, zwischen Regionen bleibt Leere
+          if (P.k_attract > 0) { const ta = span(P) + P.gap; if (d > ta) { const fa = P.k_attract * (1 - D[i * m + j]) * Math.exp(-r / P.spring_falloff) * (d - ta) / d * 0.5;
+            fx[i] += dx * fa; fy[i] += dy * fa; fx[j] -= dx * fa; fy[j] -= dy * fa; } }
         }
       }
       // Federn vom Zentrum zu seinen ähnlichsten Einträgen (nur der Eintrag bewegt sich, das Zentrum steht)
@@ -1355,7 +1409,11 @@ body{background:#09121b;color-scheme:dark;overflow:hidden}
         if (d < st.clear) { const f = P.k_center * (st.clear - d) / d; fx[j] += dx * f; fy[j] += dy * f; }
       }
       // weiche Kollision: überlappende Knoten stoßen sich entlang der kleineren Überlappung ab (wie Murmeln)
-      for (const [i, j, px, py, dx, dy] of overlapPairs(pos, m, bw, bh, act)) {
+      if (circ) for (const [i, j, o, dx, dy, d0] of circlePairs(pos, m, dia, act)) {
+        let ux = dx, uy = dy, d = d0; if (d < 1e-6) { const t = (i * 7 + j * 13) * 2.39996; ux = Math.cos(t); uy = Math.sin(t); d = 1; }
+        const f = o * P.k_collide / d; fx[j] += ux * f; fy[j] += uy * f; fx[i] -= ux * f; fy[i] -= uy * f;
+      }
+      else for (const [i, j, px, py, dx, dy] of overlapPairs(pos, m, bw, bh, act)) {
         if (px / bw < py / bh) { const s = (dx === 0 ? (i < j ? -1 : 1) : Math.sign(dx)) * px * P.k_collide; fx[j] += s; fx[i] -= s; }
         else { const s = (dy === 0 ? (i < j ? -1 : 1) : Math.sign(dy)) * py * P.k_collide; fy[j] += s; fy[i] -= s; }
       }
@@ -1363,7 +1421,7 @@ body{background:#09121b;color-scheme:dark;overflow:hidden}
       for (let i = 0; i < m; i++) {
         if (i === st.pin || (act && !act[i])) { vel[2 * i] = vel[2 * i + 1] = 0; continue; }
         let vx = (vel[2 * i] + fx[i]) * P.damping, vy = (vel[2 * i + 1] + fy[i]) * P.damping;
-        const sp = Math.hypot(vx, vy), cap = P.box[0] * 0.5; if (sp > cap) { vx *= cap / sp; vy *= cap / sp; }
+        const sp = Math.hypot(vx, vy), cap = span(P) * 0.5; if (sp > cap) { vx *= cap / sp; vy *= cap / sp; }
         vel[2 * i] = vx; vel[2 * i + 1] = vy; pos[2 * i] += vx; pos[2 * i + 1] += vy;
         vmax = Math.max(vmax, Math.hypot(vx, vy));
       }
@@ -1371,14 +1429,22 @@ body{background:#09121b;color-scheme:dark;overflow:hidden}
       if (st.iter > 40 && vmax < P.rest_speed) { st.settled = true; break; }
       if (st.iter >= P.max_iter) { st.settled = true; break; }
     }
-    if (st.settled) { resolve(st, bw, bh, 30); st.legalized = legalize(st, bw, bh); st.overlaps = countOverlaps(pos, m, P.box, act); }
+    if (st.settled) {
+      if (circ) { st.preOverlaps = resolveCircles(st, dia, 200); st.legalized = legalize(st, 0, 0, dia); }
+      else { resolve(st, bw, bh, 30); st.legalized = legalize(st, bw, bh); }
+      st.overlaps = countOverlaps(pos, m, P, act);
+    }
     return st.settled;
   }
   function settle(st) { while (!step(st, 50)); return st; }
 
   // ---------- Messen ----------
   // Überlappungen der sichtbaren Knotenflächen (ohne Mindestabstand)
-  function countOverlaps(pos, m, box, active) { return overlapPairs(pos, m, box[0], box[1], active).length; }
+  // spec: Parameter der Welt ({shape, radius, box}) oder ein Rechteck [Breite, Höhe]
+  function countOverlaps(pos, m, spec, active) {
+    if (!Array.isArray(spec) && spec.shape === 'circle') return circlePairs(pos, m, 2 * spec.radius, active).length;
+    const box = Array.isArray(spec) ? spec : spec.box; return overlapPairs(pos, m, box[0], box[1], active).length;
+  }
 
   // Erhalt der Reihenfolge nach Ähnlichkeit: Trefferquote der k ähnlichsten unter den k nächsten auf der Karte
   // (Mittel über alle Einträge) und Spearman-Rangkorrelation über die s ähnlichsten je Eintrag.
@@ -1431,14 +1497,16 @@ body{background:#09121b;color-scheme:dark;overflow:hidden}
     }
     { let mx = 0, my = 0; for (let i = 0; i < m; i++) { mx += X[2 * i]; my += X[2 * i + 1]; } mx /= m; my /= m;
       let r2 = 0; for (let i = 0; i < m; i++) r2 += (X[2 * i] - mx) ** 2 + (X[2 * i + 1] - my) ** 2; const rms = Math.sqrt(r2 / m) || 1;
-      const need = Math.sqrt(m * (P.box[0] + P.gap) * (P.box[1] + P.gap) * P.room / Math.PI) / Math.SQRT2; // RMS-Radius einer gefüllten Scheibe
+      const cellA = P.shape === 'circle' ? (2 * P.radius + P.gap) ** 2 * 0.9 : (P.box[0] + P.gap) * (P.box[1] + P.gap);
+      const need = Math.sqrt(m * cellA * P.room / Math.PI) / Math.SQRT2; // RMS-Radius einer gefüllten Scheibe
       const k = need / rms; for (let i = 0; i < m; i++) { X[2 * i] = (X[2 * i] - mx) * k; X[2 * i + 1] = (X[2 * i + 1] - my) * k; } }
-    // Himmelsrichtungen: Anker zum Pol hin mischen (Polwirkung wie im Demonstrator)
+    // Himmelsrichtungen: Anker zum Pol hin verschieben (nicht auf eine Linie ziehen, sonst stauen sich die Knoten dort);
+    // die Anordnung untereinander bleibt, die Region rückt als Ganzes Richtung Pol
     if (o.poles) {
-      const A = Math.sqrt(m) * P.box[0] * 0.8;
+      let r2 = 0; for (let i = 0; i < m; i++) r2 += X[2 * i] ** 2 + X[2 * i + 1] ** 2; const A = Math.sqrt(r2 / m);
       for (let a = 0; a < m; a++) { const p = o.poles(idx[a]); if (!p) continue;
-        if (p[0] != null) X[2 * a] = (1 - P.pole_mix) * X[2 * a] + P.pole_mix * p[0] * A;
-        if (p[1] != null) X[2 * a + 1] = (1 - P.pole_mix) * X[2 * a + 1] + P.pole_mix * p[1] * A; }
+        if (p[0] != null) X[2 * a] += P.pole_mix * p[0] * A;
+        if (p[1] != null) X[2 * a + 1] += P.pole_mix * p[1] * A; }
     }
     return alignLayout(world, o, { m, D, nn, scale, X, shape });
   }
@@ -1479,7 +1547,7 @@ body{background:#09121b;color-scheme:dark;overflow:hidden}
   // Beides in einem Aufruf (Tests, Erstaufbau)
   function build(world, o) { const L = layout(world, o); return physics(world, L, o.center, null, o.live); }
 
-  const api = { DEFAULTS, createWorld, mds, neighbourEmbed, align, neighbourLists, createState, step, settle, resolve, legalize, layout, physics, build, countOverlaps, orderStats, overlapPairs };
+  const api = { DEFAULTS, createWorld, mds, neighbourEmbed, align, neighbourLists, createState, step, settle, resolve, legalize, resolveCircles, circlePairs, layout, physics, build, countOverlaps, orderStats, overlapPairs };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KubunWorld = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1507,7 +1575,8 @@ const store = {get(k,d){try{const v=localStorage.getItem('kubun.'+k);return v==n
    Weiche Treffer lassen sich in den Einstellungen abschalten; dann rechnet der Kern nur mit exakten Treffern. */
 const META_SIM = Object.fromEntries(Object.entries(KUBUN_META).map(([id,doc])=>[id,KubunCore.metaSim([doc])]));
 const SOFT = store.get('soft', true);
-const RARITY = store.get('rarity', false); // Seltenheit für Land, Sprache, Format (Konzept 14.5, Schalter zum Vergleichen)
+const RARITY = store.get('rarity', false);
+let FLOAT = store.get('float', true);         // leichtes Schweben im Gleichgewicht (abschaltbar) // Seltenheit für Land, Sprache, Format (Konzept 14.5, Schalter zum Vergleichen)
 const kb = KubunCore.createKubun(FILMS, KUBUN_SCHEMA, { soft: SOFT, rarity: RARITY, sim: key => { const q=SCHEMA.find(p=>p.key===key); return (q && q.meta && META_SIM[q.meta]) || null; } });
 const mobile = () => window.matchMedia('(max-width:760px)').matches;
 const posterOf = f => POSTERS[f.id] || (f.base!=null && POSTERS[f.base]) || null;
@@ -1534,7 +1603,8 @@ const cam = {x:0, y:0, z:1};
 /* ---------- Welt (Konzept 14): Lage aus der Ähnlichkeit, Physik, Umformen durch Gewichte ---------- */
 const CAP = N + 48;
 const shown = new Float32Array(2*CAP);       // gezeichnete Lage (gleitet zur Lage der Physik)
-const BOX = KubunWorld.DEFAULTS.box;         // jeder Knoten gleich groß: Breite, Höhe in Weltkoordinaten
+const NODE = 2*KubunWorld.DEFAULTS.radius;    // jeder Knoten gleich groß: Kreis um Scheibe und Namen (Durchmesser, Weltkoordinaten)
+const BOX = [NODE, NODE];
 let WORLD=null, LAY=null, ST=null, POSIDX=new Int32Array(CAP).fill(-1);
 let ZOOM={def:1,max:2,name:.75,min:.4};
 
@@ -1572,12 +1642,23 @@ function reshape(reason, fly){
     LAY.idx.forEach((i,a)=>{ if(!prev.has(FILMS[i].id)){ shown[2*i]=LAY.anchor[2*a]; shown[2*i+1]=LAY.anchor[2*a+1]; } });
     ST = KubunWorld.physics(WORLD, LAY, ci, null, true);
     LOG.add('world',{reason, ms:Math.round(performance.now()-t0), n:LAY.m, center:ref(S.center), conds:S.conds.map(condRef)});
-    busy.hidden=true; computeSigns(); if(fly) flyCam({...posOf(ci), z:Math.max(cam.z,ZOOM.name)},800); run(); },20);
+    busy.hidden=true; computeSigns(); computeHalos(); if(fly) flyCam({...posOf(ci), z:Math.max(cam.z,ZOOM.name)},800); run(); },20);
 }
 const WCACHE = new Map();
 function worldKey(ids){ const w=weightConds(); return JSON.stringify([ids.length, ids[ids.length-1], w.length?S.center.id:null, w.map(c=>[c.key,c.op,c.value,c.strength||1]), S.conds.filter(c=>c.kind==='filter').map(c=>[c.key,c.op,c.value]), S.poles, FILMS.slice(N).map(f=>f.deleted?0:f.id)]); }
 // Nur die Physik neu (neues Zentrum ohne Gewichte): die Welt ordnet sich um das Zentrum, der Rest bleibt
-function recenter(){ computeMatch(); const ci=idx.get(S.center.id); ST = KubunWorld.physics(WORLD, LAY, ci, ST.pos, true); computeSigns(); run(); }
+function recenter(){ computeMatch(); const ci=idx.get(S.center.id); ST = KubunWorld.physics(WORLD, LAY, ci, ST.pos, true); computeSigns(); computeHalos(); run(); }
+
+/* ---------- Sphären um das Zentrum: Gruppen nach Ähnlichkeit, nicht nach Rang ---------- */
+// sehr ähnlich: höchstens HALO[0] unähnlicher als der Allerähnlichste; ähnlich: höchstens HALO[1] (Weltdistanz, vorläufig)
+const HALO=[0.06, 0.15]; let HALOS=[[],[]];
+function computeHalos(){
+  if(!LAY||!ST) return; const c=LAY.idx.indexOf(idx.get(S.center.id)), m=LAY.m; if(c<0) return;
+  let d0=Infinity; for(let a=0;a<m;a++) if(a!==c) d0=Math.min(d0,LAY.D[c*m+a]);
+  // nur die gerufene Nachbarschaft (Federn vom Zentrum), sonst umschlösse der Hof Einträge, die weit draußen liegen
+  const called = ST.top || new Set();
+  HALOS=HALO.map(t=>{ const g=[]; for(let a=0;a<m;a++) if(a!==c && called.has(a) && LAY.D[c*m+a]<=d0+t) g.push(LAY.idx[a]); return g; });
+}
 
 /* ---------- Abstecher als Wegweiser (Konzept 14.3): Einträge bleiben an ihrem Ort ---------- */
 let SIGNS = new Map();
@@ -1630,7 +1711,7 @@ function goWorld(k){
 
 /* ---------- Kamera und Zeichnen ---------- */
 const els = new Array(CAP);
-let regionEls=[];
+let regionEls=[], haloEls=[];
 function stageSize(){ const r=$('stage').getBoundingClientRect(); return {W:r.width,H:r.height}; }
 function toScreen(x,y){ const {W,H}=stageSize(); return {x:(x-cam.x)*cam.z+W/2, y:(y-cam.y)*cam.z+H/2+(mobile()?20:10)}; }
 
@@ -1649,6 +1730,9 @@ function makeNode(i){
 }
 function nodeLabel(i,el){ el=el||els[i]; if(!el) return; const f=FILMS[i]; el.querySelector('.lbl').textContent=f.title||'Ohne Titel'; el.setAttribute('aria-label',(f.kind?(f.kind==='ghost'?'Ghost: ':'Mutant: '):'')+(f.title||'Ohne Titel')); }
 function buildNodes(){
+  // Höfe um das Zentrum (Sphären): außen „ähnlich“, innen „sehr ähnlich“, hinter den Knoten
+  haloEls=[document.createElement('div'),document.createElement('div')]; haloEls[0].className='kb-district'; haloEls[1].className='kb-district inner';
+  $('layer').append(haloEls[0],haloEls[1]);
   for(let i=0;i<FILMS.length;i++) makeNode(i);
   const rl=$('regions');
   regionEls = REGIONS.map(([name])=>{ const d=document.createElement('div'); d.className='region'; const l=document.createElement('div'); l.className='region-lbl'; l.textContent=name; rl.append(d,l); return [d,l]; });
@@ -1686,10 +1770,18 @@ function draw(){
     if(s.x<-100||s.x>W+100||s.y<-40||s.y>H+40||placed.some(q=>Math.abs(q[0]-s.x)<170&&Math.abs(q[1]-s.y)<40)){ l.hidden=true; return; } l.hidden=false; placed.push([s.x,s.y]);
     l.style.transform=`translate(${s.x}px,${s.y}px) translate(-50%,-50%)`; l.style.opacity = names ? .28 : .85; });
   const hw=BOX[0]/2*cam.z, hh=BOX[1]/2*cam.z, z=cam.z.toFixed(4);
+  // Höfe: Kreis um das Zentrum, der die Gruppe umschließt; Rand folgt den Knoten, die wirklich dort liegen
+  const cS=toScreen(shown[2*ci],shown[2*ci+1]);
+  haloEls.forEach((el,k)=>{ const g=HALOS[k]; let r=0; for(const i of g){ if(POSIDX[i]<0) continue; r=Math.max(r,Math.hypot(shown[2*i]-shown[2*ci],shown[2*i+1]-shown[2*ci+1])); }
+    r=Math.max(r, k===1?0:NODE*0.5) + NODE*(k===1?0.62:0.72); const R=r*cam.z;
+    el.hidden=!g.length && k===0; el.style.width=el.style.height=(2*R).toFixed(0)+'px'; el.style.transform=`translate(${(cS.x-R).toFixed(1)}px,${(cS.y-R).toFixed(1)}px)`; });
+  // Schweben: jeder Knoten wackelt minimal um seinen Ruhepunkt (2 bis 3 px, langsam), nur im Bild, abschaltbar
+  const fl = FLOAT && !reduceMotion(), tt=performance.now()/1000;
   for(let i=0;i<FILMS.length;i++){
     const el=els[i]; if(!el) continue;
     if(POSIDX[i]<0){ if(el.className!=='node off') el.className='node off'; continue; }
     const s=toScreen(shown[2*i],shown[2*i+1]);
+    if(fl && i!==ci){ const ph=i*2.39996, w1=0.9+0.35*Math.sin(i*1.3), w2=0.75+0.3*Math.cos(i*0.7); s.x+=2.6*Math.sin(tt*w1+ph); s.y+=2.2*Math.cos(tt*w2+ph*1.7); }
     if(i!==ci && (s.x<-hw-30||s.x>W+hw+30||s.y<-hh-30||s.y>H+hh+30)){ if(el.className!=='node off') el.className='node off'; continue; }
     let cls='node'; if(i===ci) cls+=' center'; if(FILMS[i].kind) cls+=' '+FILMS[i].kind;
     const det=i!==ci && SIGNS.has(FILMS[i].id); if(det) cls+=' detour';
@@ -1749,7 +1841,7 @@ function syncShown(jump){
   return moving;
 }
 function tick(now){
-  loop=0; let busy=false;
+  loop=0; let busy=FLOAT && !reduceMotion() && document.visibilityState==='visible';
   if(ST && !ST.settled){ KubunWorld.step(ST, reduceMotion()?2000:2); if(ST.settled) onSettled(); else busy=true; }
   if(syncShown(reduceMotion())) busy=true;
   if(camT){ const t=Math.min(1,(now-camT.t0)/camT.dur), e=1-Math.pow(1-t,3), a=camT.from, b=camT.to;
@@ -1926,12 +2018,14 @@ function renderFavs(){ const b=$('favbar');
 function toggleSettings(force){ const s=$('settings'); const show=force!==undefined?force:s.hidden; if(!show){ s.hidden=true; return; }
   s.innerHTML=`<h4>Set color theme</h4><div class="swatches">`+THEMES.map(([id,n,g,d])=>`<button class="swatch" data-theme-id="${id}" aria-pressed="${S.theme===id}"><span style="background:${g};--dot:${d}"></span>${n}</button>`).join('')+`</div>
     <h4>Ähnlichkeit</h4><div class="seg"><button data-soft="1" aria-pressed="${SOFT}" title="Verwandte Genres zählen teilweise (Krimi ist Thriller näher als Komödie). Tabelle von Hand kuratiert, vorläufig.">Weiche Treffer (Genre)</button><button data-rarity="1" aria-pressed="${RARITY}" title="Eine Übereinstimmung bei Land, Sprache und Format zählt nur mit 1 − p², p = Anteil der Filme mit diesem Wert (USA, Englisch, Realfilm zählen weniger). Vorschlag, zum Vergleichen.">Seltenheit (Land, Sprache, Format)</button></div>
+    <h4>Bewegung</h4><div class="seg"><button data-float="1" aria-pressed="${FLOAT}" title="Knoten schweben im Gleichgewicht ganz leicht um ihren Platz. Bei „Bewegung reduzieren“ im System immer aus.">Schweben</button></div>
     <h4>Abenteuerlust</h4><div class="advrow"><input type="range" id="advRange" min="0" max="100" step="1" value="${Math.round(kb.adventure(S.adventure).t*100)}" aria-label="Abenteuerlust: Zahl der Wegweiser zu Abstechern"><small id="advOut">${advText()}</small><small style="text-align:right">vorläufig</small></div>
     <h4>Deine Spuren</h4><button class="act" id="insBtn" style="width:100%;justify-content:center">Was hast du gesucht? (${LOG.buf.length} Ereignisse)</button>`;
   s.hidden=false;
   s.querySelectorAll('[data-theme-id]').forEach(b=>b.onclick=()=>{ S.theme=b.dataset.themeId; store.set('theme',S.theme); $('app').dataset.kubun=S.theme; toggleSettings(true); });
   $('insBtn').onclick=()=>{ toggleSettings(false); openInsights(true); };
   s.querySelectorAll('[data-soft]').forEach(b=>b.onclick=()=>{ LOG.add('soft',{on:!SOFT,center:ref(S.center)}); store.set('log',LOG.buf); store.set('soft',!SOFT); store.set('resume',{center:S.center.id}); location.reload(); });
+  s.querySelectorAll('[data-float]').forEach(b=>b.onclick=()=>{ FLOAT=!FLOAT; store.set('float',FLOAT); LOG.add('float',{on:FLOAT}); toggleSettings(true); run(); });
   s.querySelectorAll('[data-rarity]').forEach(b=>b.onclick=()=>{ LOG.add('rarity',{on:!RARITY,center:ref(S.center)}); store.set('log',LOG.buf); store.set('rarity',!RARITY); store.set('resume',{center:S.center.id}); location.reload(); });
   const ar=$('advRange'); let at=0;
   ar.oninput=()=>{ S.adventure=+ar.value/100; store.set('adventure',S.adventure); $('advOut').textContent=advText(); clearTimeout(at); at=setTimeout(()=>{ LOG.add('adventure',{t:S.adventure,signs:signCount()}); computeSigns(); requestDraw(); S.keepScroll=true; renderPanel(); },120); }; }
@@ -2154,14 +2248,15 @@ setTimeout(()=>{
   WCACHE.set(worldKey(ids), LAY.base);
   POSIDX.fill(-1); LAY.idx.forEach((i,a)=>POSIDX[i]=a);
   ST = KubunWorld.physics(WORLD, LAY, ci, null, false);
-  syncShown(true); buildNodes(); computeRegions(); computeSigns();
+  syncShown(true); buildNodes(); computeRegions(); computeSigns(); computeHalos();
   const c=centerCam(); cam.x=c.x; cam.y=c.y; computeZoom(); cam.z=ZOOM.def;
   pushTrail();
   LOG.add('world',{reason:'start', ms:Math.round(performance.now()-t0), n:LAY.m, iter:ST.iter, overlaps:ST.overlaps});
-  $('loading').remove(); draw();
+  $('loading').remove(); draw(); run();
 }, 30);
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') run(); });
 // Prüf-Schnittstelle für Tests (nur lesen)
-window.KUBUN_DEBUG = () => ({ ZOOM, cam, ST, LAY, SIGNS, S, POSIDX, shown, FILMS, visibleAt, setCenter, byTitle: t => FILMS.find(f => f.title === t) });
+window.KUBUN_DEBUG = () => ({ HALOS, ZOOM, cam, ST, LAY, SIGNS, S, POSIDX, shown, FILMS, visibleAt, setCenter, byTitle: t => FILMS.find(f => f.title === t) });
 }
 </script>
 

@@ -28,11 +28,12 @@ const posMap = st => new Map(st.idx.map((i, a) => [FILMS[i].id, [st.pos[2 * a], 
 const base = W.build(world, { idx: ALL, conds: [], center: byTitle('Arrival') });
 
 // ---------- Schritt 7 ----------
-test('Gleichgewicht: keine Überlappung gleich großer Knoten', () => {
+test('Gleichgewicht: keine Überlappung gleich großer Knoten (Kreise, organisch)', () => {
+  assert.equal(world.params.shape, 'circle');
   assert.ok(base.settled);
-  assert.equal(W.countOverlaps(base.pos, base.m, BOX), 0);
+  assert.equal(W.countOverlaps(base.pos, base.m, world.params), 0);
   // auch mit Mindestabstand
-  assert.equal(W.countOverlaps(base.pos, base.m, [BOX[0] + world.params.gap - 1e-6, BOX[1] + world.params.gap - 1e-6]), 0);
+  assert.equal(W.countOverlaps(base.pos, base.m, { shape: 'circle', radius: world.params.radius + world.params.gap / 2 - 0.5 }), 0);
 });
 
 test('Ordnungserhalt gemessen: ganze Welt und um das Zentrum', () => {
@@ -45,7 +46,7 @@ test('Ordnungserhalt gemessen: ganze Welt und um das Zentrum', () => {
   const L = base.layout;
   for (let c = 0; c < L.m; c += 17) {
     const st = W.physics(world, L, L.idx[c], pos); pos = st.pos;
-    assert.equal(W.countOverlaps(st.pos, L.m, BOX), 0, 'Überlappung bei Zentrum ' + FILMS[L.idx[c]].title);
+    assert.equal(W.countOverlaps(st.pos, L.m, world.params), 0, 'Überlappung bei Zentrum ' + FILMS[L.idx[c]].title);
     const others = [...Array(L.m).keys()].filter(x => x !== c);
     const top = new Set(others.slice().sort((a, b) => L.D[c * L.m + a] - L.D[c * L.m + b]).slice(0, 4));
     const near = others.slice().sort((a, b) => geo(st, a, c) - geo(st, b, c)).slice(0, 4);
@@ -77,7 +78,7 @@ test('Gewichte formen die Geometrie: Fantasy rückt zusammen und ans Zentrum, Ze
   const ci = byTitle('Arrival'), cpos = base.idx.indexOf(ci);
   const conds = [{ key: 'genres', op: '≈', value: 'Fantasy', kind: 'weight', strength: 2 }];
   const st = W.build(world, { idx: ALL, conds, center: ci, prev: posMap(base) });
-  assert.equal(W.countOverlaps(st.pos, st.m, BOX), 0);
+  assert.equal(W.countOverlaps(st.pos, st.m, world.params), 0);
   assert.ok(Math.hypot(st.pos[2 * cpos] - base.pos[2 * cpos], st.pos[2 * cpos + 1] - base.pos[2 * cpos + 1]) < 1e-9, 'Zentrum bewegt');
   const fan = ALL.filter(i => FILMS[i].genres.includes('Fantasy'));
   // sichtbar ist die Nachbarschaft: Fantasy unter den 8 nächsten auf der Karte (Messung: ★★ von 0 auf 7)
@@ -153,4 +154,17 @@ test('Vorschau v3 ist gebaut und enthält Kern und Welt-Modul', () => {
   assert.equal(render(v3), v3, 'npm run build ausführen');
   assert.ok(v3.includes('@kubun-world begin'));
   assert.ok(!html.includes('@kubun-world begin'), 'die Live-Fassung bleibt ohne Welt-Modul');
+  assert.ok(v3.includes('function computeHalos('), 'Höfe um das Zentrum');
+  assert.ok(v3.includes('data-float'), 'Schweben ist abschaltbar');
+});
+
+test('Himmelsrichtungen verschieben Regionen, ohne sie auf eine Linie zu ziehen', () => {
+  const ci = byTitle('Arrival');
+  const pole = i => [FILMS[i].genres.includes('Science-Fiction') ? 1 : 0, null];
+  const st = W.build(world, { idx: ALL, conds: [], center: ci, poles: pole });
+  assert.equal(st.legalized, 0, 'kein Stau, den die Legalisierung auflösen müsste');
+  const sf = ALL.filter(i => FILMS[i].genres.includes('Science-Fiction')), rest = ALL.filter(i => !FILMS[i].genres.includes('Science-Fiction'));
+  const mx = L => L.reduce((x, i) => x + st.pos[2 * i], 0) / L.length;
+  assert.ok(mx(sf) > mx(rest), 'Science-Fiction liegt weiter östlich');
+  const xs = sf.map(i => st.pos[2 * i]); assert.ok(Math.max(...xs) - Math.min(...xs) > 4 * 2 * world.params.radius, 'die Region bleibt breit');
 });

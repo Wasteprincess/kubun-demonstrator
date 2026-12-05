@@ -19,7 +19,9 @@
 
   const DEFAULTS = {
     box: [120, 96],          // Knoten in Weltkoordinaten: Breite, Höhe (Scheibe plus zwei Zeilen Name), alle gleich
-    gap: 36,                 // Mindestabstand zwischen zwei Knoten (Luft, damit nur wenige gleichzeitig im Bild sind)
+    shape: 'circle',         // Kollisionsform: 'circle' (Murmeln, organisch) oder 'box' (Rechtecke, ergibt Raster)
+    radius: 64,              // Kreis um Scheibe und Namen (Name höchstens 110 breit, zwei Zeilen)
+    gap: 14,                 // Mindestabstand zwischen zwei Knoten (wie viele im Bild sind, regelt die Zoomgrenze)
     spread: 1.15,            // mittlerer Abstand zum ähnlichsten Nachbarn = spread · Knotenbreite
     knn: 6,                  // Federn zu den k ähnlichsten Nachbarn
     k_anchor: 0.12,          // Feder zum eigenen Platz aus der MDS
@@ -37,6 +39,7 @@
     embed: 'neighbours',     // Lage: 'neighbours' (Nachbarschafts-Einbettung, Start aus MDS) oder 'mds' (nur klassische MDS)
     perplexity: 10, embed_iters: 400, warm_iters: 100, warm_exaggerate: 0,   // warm_iters > 0: aus der bisherigen Welt weiterrechnen statt neu einbetten
     center_k: 12,            // Federn vom Zentrum zu seinen ähnlichsten Einträgen
+    k_attract: 0.08,         // Anziehung zwischen ähnlichen Nachbarn (nur ziehend, Ruhelänge = Berührung)
     called_anchor: 0.1,      // Ankerstärke der gerufenen Einträge (Anteil von k_anchor)
     k_center: 0.5, center_ring: 1.9,  // Nachbarschaft: erster Ring bis center_ring Knotenbreiten weiter außen
     room: 2.2                // Fläche der Welt = room · Platzbedarf aller Knoten (Luft zwischen Regionen)
@@ -216,7 +219,7 @@
     let s = 0, c = 0;
     for (let i = 0; i < m; i++) { const j = nn[i].find(q => D[i * m + q] > 1e-9); if (j != null) { s += D[i * m + j]; c++; } }
     s /= Math.max(1, c);
-    return P.spread * P.box[0] / Math.max(0.01, s);
+    return P.spread * span(P) / Math.max(0.01, s);
   }
 
   // Procrustes: dreht/spiegelt X (2·m) so, dass es möglichst gut auf Y liegt (gleiche Reihenfolge), ohne Maßstab.
@@ -255,9 +258,9 @@
       const top = row.slice(0, P.center_k), d0 = D[pin * m + top[0]] || 0, d1 = D[pin * m + top[top.length - 1]] || d0;
       // Ringe: der Allerähnlichste liegt direkt am Zentrum, der center_k-te am Rand der Nachbarschaft; dazwischen
       // verteilt nach dem Ähnlichkeitsabstand (Reihenfolge und Verhältnisse bleiben)
-      const r1 = Math.hypot(P.box[0], P.box[1]) * 0.55 + P.gap, r2 = r1 + P.center_ring * (P.box[0] + P.gap);
+      const sp = span(P) + P.gap, r1 = P.shape === 'circle' ? sp : Math.hypot(P.box[0], P.box[1]) * 0.55 + P.gap, r2 = r1 + P.center_ring * sp;
       st.cs = top.map((j, r) => ({ j, t: r1 + (r2 - r1) * (d1 > d0 ? (D[pin * m + j] - d0) / (d1 - d0) : r / Math.max(1, top.length - 1)), k: P.k_center }));
-      st.clear = r2 + 0.5 * (P.box[0] + P.gap); st.top = new Set(top);
+      st.clear = r2 + 1.05 * sp; st.top = new Set(top);   // Fremde bleiben eine volle Knotenbreite hinter dem äußersten Ring
       // Startlage: Gerufene beginnen auf ihrem Ring in ihrer Richtung, Fremde vor dem Kreis (die Anzeige gleitet trotzdem)
       const px = st.pos[2 * pin], py = st.pos[2 * pin + 1];
       const put = (j, r) => { let dx = st.pos[2 * j] - px, dy = st.pos[2 * j + 1] - py, d = Math.hypot(dx, dy);
@@ -267,6 +270,46 @@
       for (let j = 0; j < m; j++) if (j !== pin && !st.top.has(j)) { const d = Math.hypot(st.pos[2 * j] - px, st.pos[2 * j + 1] - py); if (d < st.clear) put(j, st.clear); }
     }
     return st;
+  }
+
+  // Platzbedarf eines Knotens (Mittelpunktsabstand, ab dem sich zwei nicht berühren), ohne bzw. mit Mindestabstand
+  const span = P => P.shape === 'circle' ? 2 * P.radius : P.box[0];
+  // Überlappende Kreise (Durchmesser dia), über ein Gitter; Rückgabe [[i, j, überlappung, dx, dy, d], …]
+  function circlePairs(pos, m, dia, active, tol) {
+    tol = tol || 1e-9;
+    const cell = dia, grid = new Map(), out = [];
+    for (let i = 0; i < m; i++) {
+      if (active && !active[i]) continue;
+      const gx = Math.floor(pos[2 * i] / cell), gy = Math.floor(pos[2 * i + 1] / cell);
+      for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+        const cl = grid.get((gx + ox) + ',' + (gy + oy)); if (!cl) continue;
+        for (const j of cl) {
+          const dx = pos[2 * i] - pos[2 * j], dy = pos[2 * i + 1] - pos[2 * j + 1], d = Math.hypot(dx, dy);
+          if (d < dia - tol) out.push([j, i, dia - d, dx, dy, d]);
+        }
+      }
+      const key = gx + ',' + gy; if (!grid.has(key)) grid.set(key, []); grid.get(key).push(i);
+    }
+    return out;
+  }
+  // Kreise radial auseinanderschieben (entlang der Verbindungslinie); das Zentrum bewegt sich nicht
+  function resolveCircles(st, dia, passes) {
+    const pos = st.pos;
+    for (let p = 0; p < passes; p++) {
+      // Toleranz 0,5 im Mindestabstand: winzige Rundungsreste lösen sonst Kaskaden in der Legalisierung aus
+      const pairs = circlePairs(pos, st.m, dia, st.active, 0.5);
+      if (!pairs.length) return 0;
+      for (const [i, j] of pairs) {
+        let dx = pos[2 * j] - pos[2 * i], dy = pos[2 * j + 1] - pos[2 * i + 1], d = Math.hypot(dx, dy);
+        if (d >= dia) continue;
+        if (d < 1e-6) { const t = (i * 7 + j * 13) * 2.39996; dx = Math.cos(t); dy = Math.sin(t); d = 1; }
+        const o = (dia - Math.hypot(pos[2 * j] - pos[2 * i], pos[2 * j + 1] - pos[2 * i + 1])) + 0.6;
+        const wi = i === st.pin ? 0 : (j === st.pin ? 1 : 0.5), wj = j === st.pin ? 0 : (i === st.pin ? 1 : 0.5);
+        pos[2 * i] -= dx / d * o * wi; pos[2 * i + 1] -= dy / d * o * wi;
+        pos[2 * j] += dx / d * o * wj; pos[2 * j + 1] += dy / d * o * wj;
+      }
+    }
+    return circlePairs(pos, st.m, dia, st.active, 0.5).length;
   }
 
   // Überlappende Paare (Rechtecke box + gap/2 rundum), über ein Gitter; Rückgabe [[i, j, ox, oy], …]
@@ -313,8 +356,8 @@
 
   // Legalisieren: vom Zentrum nach außen setzt jeder Knoten sich an die nächste freie Stelle (Spirale um seinen Platz).
   // Garantiert null Überlappung; im Gleichgewicht verschiebt es nur die wenigen Knoten, die noch berühren.
-  function legalize(st, bw, bh) {
-    const { m, pos } = st, act = st.active, cell = Math.max(bw, bh), grid = new Map();
+  function legalize(st, bw, bh, dia) {
+    const { m, pos } = st, act = st.active, cell = dia || Math.max(bw, bh), grid = new Map();
     const order = []; for (let i = 0; i < m; i++) if (!act || act[i]) order.push(i);
     const px = st.pin != null ? pos[2 * st.pin] : 0, py = st.pin != null ? pos[2 * st.pin + 1] : 0;
     order.sort((a, b) => (a === st.pin ? -1 : b === st.pin ? 1 : Math.hypot(pos[2 * a] - px, pos[2 * a + 1] - py) - Math.hypot(pos[2 * b] - px, pos[2 * b + 1] - py)));
@@ -322,7 +365,10 @@
       const gx = Math.floor(x / cell), gy = Math.floor(y / cell);
       for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
         const cl = grid.get((gx + ox) + ',' + (gy + oy)); if (!cl) continue;
-        for (const j of cl) if (bw - Math.abs(x - pos[2 * j]) > 1e-9 && bh - Math.abs(y - pos[2 * j + 1]) > 1e-9) return false;
+        for (const j of cl) {
+          if (dia) { if (Math.hypot(x - pos[2 * j], y - pos[2 * j + 1]) < dia - 0.5) return false; }
+          else if (bw - Math.abs(x - pos[2 * j]) > 1e-9 && bh - Math.abs(y - pos[2 * j + 1]) > 1e-9) return false;
+        }
       }
       return true;
     };
@@ -330,10 +376,10 @@
     for (const i of order) {
       let x = pos[2 * i], y = pos[2 * i + 1];
       if (!free(x, y)) {
-        const stp = Math.min(bw, bh) / 12; let found = false;
+        const stp = (dia || Math.min(bw, bh)) / 12; let found = false;
         for (let k = 1; k < 4000 && !found; k++) {
           const r = k * stp, na = Math.max(8, Math.ceil(2 * Math.PI * r / stp));
-          for (let a = 0; a < na; a++) { const t = a / na * 2 * Math.PI, cx = x + r * Math.cos(t), cy = y + r * Math.sin(t) * bh / bw;
+          for (let a = 0; a < na; a++) { const t = a / na * 2 * Math.PI, cx = x + r * Math.cos(t), cy = y + r * Math.sin(t) * (dia ? 1 : bh / bw);
             if (free(cx, cy)) { x = cx; y = cy; found = true; break; } }
         }
         moved++;
@@ -347,7 +393,7 @@
   // Ein Schritt (oder mehrere); Rückgabe: true, wenn Gleichgewicht erreicht
   function step(st, iters) {
     const { m, pos, vel, anchor, nn, D, P, scale } = st;
-    const bw = P.box[0] + P.gap, bh = P.box[1] + P.gap;
+    const bw = P.box[0] + P.gap, bh = P.box[1] + P.gap, circ = P.shape === 'circle', dia = 2 * P.radius + P.gap;
     const act = st.active;
     for (let it = 0; it < (iters || 1); it++) {
       const fx = new Float64Array(m), fy = new Float64Array(m);
@@ -360,12 +406,19 @@
         const L = nn[i];
         for (let r = 0; r < L.length; r++) {
           const j = L[r]; if (act && !act[j]) continue;
+          // Beziehungen zum Zentrum regeln allein die Zentrumsfedern (sonst ziehen Nachbarn des Zentrums sich an es heran
+          // und überholen Ähnlichere)
+          if (st.cs.length && (i === st.pin || j === st.pin)) continue;
           const dx = pos[2 * j] - pos[2 * i], dy = pos[2 * j + 1] - pos[2 * i + 1];
           // Ruhelänge nie kürzer als ein Knoten breit ist, sonst zieht die Feder gegen die Kollision
-          const d = Math.hypot(dx, dy) || 0.01, t = Math.max(D[i * m + j] * scale, P.box[0] + P.gap);
+          const d = Math.hypot(dx, dy) || 0.01, t = Math.max(D[i * m + j] * scale, span(P) + P.gap);
           const k = P.k_spring * Math.exp(-r / P.spring_falloff) * 0.5;
           const f = k * (d - t) / d;
           fx[i] += dx * f; fy[i] += dy * f; fx[j] -= dx * f; fy[j] -= dy * f;
+          // Anziehung untereinander: ähnliche Nachbarn ziehen sich bis zur Berührung an, stoßen aber nicht ab
+          // (Stärke nach Ähnlichkeit); so ballen sich Inseln, zwischen Regionen bleibt Leere
+          if (P.k_attract > 0) { const ta = span(P) + P.gap; if (d > ta) { const fa = P.k_attract * (1 - D[i * m + j]) * Math.exp(-r / P.spring_falloff) * (d - ta) / d * 0.5;
+            fx[i] += dx * fa; fy[i] += dy * fa; fx[j] -= dx * fa; fy[j] -= dy * fa; } }
         }
       }
       // Federn vom Zentrum zu seinen ähnlichsten Einträgen (nur der Eintrag bewegt sich, das Zentrum steht)
@@ -381,7 +434,11 @@
         if (d < st.clear) { const f = P.k_center * (st.clear - d) / d; fx[j] += dx * f; fy[j] += dy * f; }
       }
       // weiche Kollision: überlappende Knoten stoßen sich entlang der kleineren Überlappung ab (wie Murmeln)
-      for (const [i, j, px, py, dx, dy] of overlapPairs(pos, m, bw, bh, act)) {
+      if (circ) for (const [i, j, o, dx, dy, d0] of circlePairs(pos, m, dia, act)) {
+        let ux = dx, uy = dy, d = d0; if (d < 1e-6) { const t = (i * 7 + j * 13) * 2.39996; ux = Math.cos(t); uy = Math.sin(t); d = 1; }
+        const f = o * P.k_collide / d; fx[j] += ux * f; fy[j] += uy * f; fx[i] -= ux * f; fy[i] -= uy * f;
+      }
+      else for (const [i, j, px, py, dx, dy] of overlapPairs(pos, m, bw, bh, act)) {
         if (px / bw < py / bh) { const s = (dx === 0 ? (i < j ? -1 : 1) : Math.sign(dx)) * px * P.k_collide; fx[j] += s; fx[i] -= s; }
         else { const s = (dy === 0 ? (i < j ? -1 : 1) : Math.sign(dy)) * py * P.k_collide; fy[j] += s; fy[i] -= s; }
       }
@@ -389,7 +446,7 @@
       for (let i = 0; i < m; i++) {
         if (i === st.pin || (act && !act[i])) { vel[2 * i] = vel[2 * i + 1] = 0; continue; }
         let vx = (vel[2 * i] + fx[i]) * P.damping, vy = (vel[2 * i + 1] + fy[i]) * P.damping;
-        const sp = Math.hypot(vx, vy), cap = P.box[0] * 0.5; if (sp > cap) { vx *= cap / sp; vy *= cap / sp; }
+        const sp = Math.hypot(vx, vy), cap = span(P) * 0.5; if (sp > cap) { vx *= cap / sp; vy *= cap / sp; }
         vel[2 * i] = vx; vel[2 * i + 1] = vy; pos[2 * i] += vx; pos[2 * i + 1] += vy;
         vmax = Math.max(vmax, Math.hypot(vx, vy));
       }
@@ -397,14 +454,22 @@
       if (st.iter > 40 && vmax < P.rest_speed) { st.settled = true; break; }
       if (st.iter >= P.max_iter) { st.settled = true; break; }
     }
-    if (st.settled) { resolve(st, bw, bh, 30); st.legalized = legalize(st, bw, bh); st.overlaps = countOverlaps(pos, m, P.box, act); }
+    if (st.settled) {
+      if (circ) { st.preOverlaps = resolveCircles(st, dia, 200); st.legalized = legalize(st, 0, 0, dia); }
+      else { resolve(st, bw, bh, 30); st.legalized = legalize(st, bw, bh); }
+      st.overlaps = countOverlaps(pos, m, P, act);
+    }
     return st.settled;
   }
   function settle(st) { while (!step(st, 50)); return st; }
 
   // ---------- Messen ----------
   // Überlappungen der sichtbaren Knotenflächen (ohne Mindestabstand)
-  function countOverlaps(pos, m, box, active) { return overlapPairs(pos, m, box[0], box[1], active).length; }
+  // spec: Parameter der Welt ({shape, radius, box}) oder ein Rechteck [Breite, Höhe]
+  function countOverlaps(pos, m, spec, active) {
+    if (!Array.isArray(spec) && spec.shape === 'circle') return circlePairs(pos, m, 2 * spec.radius, active).length;
+    const box = Array.isArray(spec) ? spec : spec.box; return overlapPairs(pos, m, box[0], box[1], active).length;
+  }
 
   // Erhalt der Reihenfolge nach Ähnlichkeit: Trefferquote der k ähnlichsten unter den k nächsten auf der Karte
   // (Mittel über alle Einträge) und Spearman-Rangkorrelation über die s ähnlichsten je Eintrag.
@@ -457,14 +522,16 @@
     }
     { let mx = 0, my = 0; for (let i = 0; i < m; i++) { mx += X[2 * i]; my += X[2 * i + 1]; } mx /= m; my /= m;
       let r2 = 0; for (let i = 0; i < m; i++) r2 += (X[2 * i] - mx) ** 2 + (X[2 * i + 1] - my) ** 2; const rms = Math.sqrt(r2 / m) || 1;
-      const need = Math.sqrt(m * (P.box[0] + P.gap) * (P.box[1] + P.gap) * P.room / Math.PI) / Math.SQRT2; // RMS-Radius einer gefüllten Scheibe
+      const cellA = P.shape === 'circle' ? (2 * P.radius + P.gap) ** 2 * 0.9 : (P.box[0] + P.gap) * (P.box[1] + P.gap);
+      const need = Math.sqrt(m * cellA * P.room / Math.PI) / Math.SQRT2; // RMS-Radius einer gefüllten Scheibe
       const k = need / rms; for (let i = 0; i < m; i++) { X[2 * i] = (X[2 * i] - mx) * k; X[2 * i + 1] = (X[2 * i + 1] - my) * k; } }
-    // Himmelsrichtungen: Anker zum Pol hin mischen (Polwirkung wie im Demonstrator)
+    // Himmelsrichtungen: Anker zum Pol hin verschieben (nicht auf eine Linie ziehen, sonst stauen sich die Knoten dort);
+    // die Anordnung untereinander bleibt, die Region rückt als Ganzes Richtung Pol
     if (o.poles) {
-      const A = Math.sqrt(m) * P.box[0] * 0.8;
+      let r2 = 0; for (let i = 0; i < m; i++) r2 += X[2 * i] ** 2 + X[2 * i + 1] ** 2; const A = Math.sqrt(r2 / m);
       for (let a = 0; a < m; a++) { const p = o.poles(idx[a]); if (!p) continue;
-        if (p[0] != null) X[2 * a] = (1 - P.pole_mix) * X[2 * a] + P.pole_mix * p[0] * A;
-        if (p[1] != null) X[2 * a + 1] = (1 - P.pole_mix) * X[2 * a + 1] + P.pole_mix * p[1] * A; }
+        if (p[0] != null) X[2 * a] += P.pole_mix * p[0] * A;
+        if (p[1] != null) X[2 * a + 1] += P.pole_mix * p[1] * A; }
     }
     return alignLayout(world, o, { m, D, nn, scale, X, shape });
   }
@@ -505,7 +572,7 @@
   // Beides in einem Aufruf (Tests, Erstaufbau)
   function build(world, o) { const L = layout(world, o); return physics(world, L, o.center, null, o.live); }
 
-  const api = { DEFAULTS, createWorld, mds, neighbourEmbed, align, neighbourLists, createState, step, settle, resolve, legalize, layout, physics, build, countOverlaps, orderStats, overlapPairs };
+  const api = { DEFAULTS, createWorld, mds, neighbourEmbed, align, neighbourLists, createState, step, settle, resolve, legalize, resolveCircles, circlePairs, layout, physics, build, countOverlaps, orderStats, overlapPairs };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KubunWorld = api;
 })(typeof window !== 'undefined' ? window : globalThis);
